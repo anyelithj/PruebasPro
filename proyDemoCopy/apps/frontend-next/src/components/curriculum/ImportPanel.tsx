@@ -1,5 +1,6 @@
 "use client"; // [Next.js]: Client Component → lee archivos locales con APIs del navegador
-import { Download, FileText } from "lucide-react"; // [2026-10-23]: iconos SVG uniformes (antes emojis)
+import { Tip } from "@/components/ui/tooltip"; // [2026-11-27]: tooltip de los botones de solo icono
+import { Download, FileText, Link2 } from "lucide-react"; // [2026-10-23]: iconos SVG uniformes (antes emojis)
 import { useId, useState } from "react";
 import { pdfOcrText, pdfText, OCR_LANG } from "@/lib/pdf-text"; // [DRY]: idiomas de OCR compartidos con el lector de PDF
 import { extractedToContents, IMPORTABLE_KINDS, onlyLanguage, templateCsv, templateRows, type Extracted, type Row } from "@/lib/resource-import";
@@ -184,7 +185,7 @@ export function ImportPanel({ kind, language, disabled = false, variant = "butto
     if (!file) return;
     setMessage(null);
     if (file.size > MAX_MB * 1024 * 1024) return setMessage({ ok: false, text: `El archivo supera ${MAX_MB} MB.` });
-    setBusy(file.type.startsWith("image/") ? "Leyendo la imagen (OCR)… puede tardar la primera vez" : "Leyendo el archivo…");
+    setBusy(file.type.startsWith("image/") ? "Leyendo la imagen (OCR)…" : "Leyendo el archivo…");
     try {
       await finish(await extract(file, language, (pct) => setBusy(`Reconociendo texto… ${pct}%`)), file.name);
     } catch (err) {
@@ -266,8 +267,8 @@ export function ImportPanel({ kind, language, disabled = false, variant = "butto
 
   return (
     <div className="space-y-2">
-      {variant === "card" ? (
-        // [Tarjeta]: <label> asociado al input → clic en toda la tarjeta; foco visible con has-[:focus-visible]
+      {/* [Tarjeta]: <label> asociado al input → clic en toda la tarjeta; foco visible con has-[:focus-visible] */}
+      {variant === "card" && (
         <label
           htmlFor={inputId}
           aria-disabled={disabled}
@@ -277,15 +278,10 @@ export function ImportPanel({ kind, language, disabled = false, variant = "butto
           <span className="text-xs text-muted-foreground">{hint}</span>
           {input}
         </label>
-      ) : (
-        // [Botón de archivo · 2026-10-23 · 4.º pase]: `w-fit` → no se estira; enlace y plantilla quedan cada uno en su fila debajo
-        // [Altura · 2026-10-24]: `btn` sin `btn-sm` (40 px) = misma altura que el campo del enlace (`.control`, min-h-10) y que el resto del formulario
-        <label htmlFor={inputId} className={`btn btn-outline w-fit cursor-pointer has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring ${disabled || busy ? "pointer-events-none opacity-50" : ""}`}>
-          {busy ?? <><FileText aria-hidden className="inline size-4 align-[-0.125em]" /> Importar archivo</>}
-          {input}
-        </label>
       )}
-      {/* [Desde un enlace]: sin <form> anidado (ya estamos dentro del formulario) → Enter se intercepta para no enviar el recurso */}
+      {/* [2026-11-27 · pedido del usuario «importar archivo al lado de importar enlace y de descargar plantilla, en una sola fila; la plantilla con su tooltip»]:
+          UNA fila → campo del enlace · Importar enlace · Importar archivo · Descargar plantilla; todos iconos `size-10` (40 px = altura de `.control`) con `Tip` (Radix)
+          Sin <form> anidado (ya estamos dentro del formulario) → Enter se intercepta para no enviar el recurso | [A11y]: nombre accesible en cada icono */}
       <div className="flex flex-wrap items-center gap-2">
         <label htmlFor={`${inputId}-url`} className="sr-only">
           Enlace de una página web o archivo
@@ -306,19 +302,33 @@ export function ImportPanel({ kind, language, disabled = false, variant = "butto
           disabled={disabled || busy !== null}
           className="control min-w-0 flex-1"
         />
-        <button type="button" onClick={() => void onLink()} disabled={disabled || busy !== null || !link.trim()} className="btn btn-outline">
-          Importar enlace
-        </button>
+        <Tip label="Importar enlace">
+          <button type="button" onClick={() => void onLink()} disabled={disabled || busy !== null || !link.trim()} aria-label="Importar enlace" className="btn btn-outline size-10 px-0!">
+            <Link2 aria-hidden className="size-4" />
+          </button>
+        </Tip>
+        {variant !== "card" && (
+          <Tip label="Importar archivo">
+            <label htmlFor={inputId} className={`btn btn-outline size-10 px-0! cursor-pointer has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring ${disabled || busy ? "pointer-events-none opacity-50" : ""}`}>
+              {busy ? <span role="status" className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent"><span className="sr-only">{busy}</span></span> : <><FileText aria-hidden className="size-4" /><span className="sr-only">Importar archivo</span></>}
+              {input}
+            </label>
+          </Tip>
+        )}
+        {/* Descargar plantilla: <details> nativo (HTML) como menú → Excel o CSV, sin JS de apertura; `[&::-webkit-details-marker]:hidden` quita el triángulo */}
+        {/* `Tip` envuelve al <details> entero: <summary> debe ser hijo DIRECTO de <details> (HTML) para abrirlo */}
+        <Tip label="Descargar plantilla">
+          <details className="relative">
+            <summary aria-label="Descargar plantilla" className="btn btn-outline size-10 px-0! cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+              <Download aria-hidden className="size-4" />
+            </summary>
+            <span className="absolute right-0 z-20 mt-1 flex min-w-36 flex-col rounded-lg border border-border bg-card p-1 text-sm shadow-lg">
+              <button type="button" onClick={() => void downloadTemplate("xlsx")} className="rounded-md px-3 py-1.5 text-left hover:bg-muted">Excel (.xlsx)</button>
+              <button type="button" onClick={() => void downloadTemplate("csv")} className="rounded-md px-3 py-1.5 text-left hover:bg-muted">CSV</button>
+            </span>
+          </details>
+        </Tip>
       </div>
-      <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] font-semibold text-primary">
-        <span className="inline-flex items-center gap-1 text-muted-foreground"><Download aria-hidden className="size-3.5" /> Descargar plantilla:</span>
-        <button type="button" onClick={() => void downloadTemplate("xlsx")} className="underline-offset-2 hover:underline">
-          Excel (.xlsx)
-        </button>
-        <button type="button" onClick={() => void downloadTemplate("csv")} className="underline-offset-2 hover:underline">
-          CSV
-        </button>
-      </span>
       {/* `aria-live`: el resultado se anuncia al terminar la lectura */}
       <p aria-live="polite" className={`text-xs ${message ? (message.ok ? "text-tone-brand" : "text-tone-danger") : "sr-only"}`}>
         {message?.text ?? ""}

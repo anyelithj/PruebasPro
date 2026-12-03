@@ -98,7 +98,8 @@ export const lemma = (t: string): string =>
 export function fitDeckItems(items: DeckItem[], language: string, topic: string, gameType: string): DeckItem[] {
   const seen = new Set<string>();
   return items
-    .filter((i) => !i.translation || lemma(i.term) !== lemma(i.translation))
+    .filter((i) => !!i.translation?.trim()) // [Fix 2026-11-27]: sin traducción no sirve en un juego de vocabulario (salían filas a medias)
+    .filter((i) => lemma(i.term) !== lemma(i.translation!))
     .filter((i) => !(['en', 'de'].includes(language) && /[ñáéíóú¿¡]/iu.test(i.term)))
     .filter((i) => !(language === 'de' && /^(der|die|das)\s+\p{Ll}/u.test(i.term)))
     .filter((i) => {

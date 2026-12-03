@@ -20,6 +20,7 @@ export class UpdateSongUseCase {
       ...(body.title !== undefined ? { title: body.title.trim() } : {}),
       ...(body.artist !== undefined ? { artist: body.artist.trim() } : {}),
       ...(body.level ? { level: body.level } : {}),
+      ...(body.genre !== undefined ? { genre: body.genre } : {}), // [2026-11-26]: género musical
       ...(body.license ? { license: body.license } : {}),
       titleIpa: body.titleIpa?.trim().replace(/^\/|\/$/g, '') ?? (retitled ? '' : song.titleIpa),
       titleTranslation: body.titleTranslation?.trim() ?? (retitled ? '' : song.titleTranslation),

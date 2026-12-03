@@ -13,7 +13,8 @@ export const HELP_ROLES = ['ALL', 'USER', 'TEACHER', 'ADMIN'] as const;
 export type HelpRole = (typeof HELP_ROLES)[number];
 export const HELP_LOCALES = ['es', 'en'] as const;
 export type HelpLocale = (typeof HELP_LOCALES)[number];
-export type FaqStatus = 'published' | 'archived';
+export const FAQ_STATUSES = ['published', 'archived'] as const; // [2026-11-22]: SSOT de estados (lo valida UpdateFaqDto)
+export type FaqStatus = (typeof FAQ_STATUSES)[number];
 
 @Entity({ name: 'faqs' })
 @Index(['locale', 'status', 'category'])

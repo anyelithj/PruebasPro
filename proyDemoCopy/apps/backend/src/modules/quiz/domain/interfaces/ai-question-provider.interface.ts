@@ -22,6 +22,8 @@ export interface AIGeneratedQuestion {
   explanation: string;
   // [feedback]: orientación pedagógica genérica al estudiante (cómo abordar el tema, no depende de la respuesta del usuario) | [Principio]: SRP
   feedback: string;
+  // [audioText · 2026-11-30]: guion que se ESCUCHA (listening/dictado) o frase que se DICE (speaking) · ausente en el resto | [Principio]: ISP
+  audioText?: string;
   // [provider]: trazabilidad del motor que generó la pregunta | [Patrón]: Provenance
   provider: AIProvider;
 }

@@ -21,14 +21,36 @@ describe("forward (BFF comodín)", () => {
     expect(proxy).toHaveBeenCalledWith(expect.any(Request), "/reports/export/me?x=1");
   });
 
+  // [2026-11-22 · diseño 58.2]: «Guardar preferencias» = PUT /notifications/preferences
+  it("reenvía PUT /notifications/preferences", async () => {
+    proxy.mockResolvedValue(new Response("{}", { headers: { "content-type": "application/json" } }));
+    await forward(req("PUT", "http://localhost/api/notifications/preferences"), ["notifications", "preferences"]);
+    expect(proxy).toHaveBeenCalledWith(expect.any(Request), "/notifications/preferences");
+  });
+
+  // [2026-11-22]: evaluación por destrezas → PATCH /assessment/scores/:id (validación docente)
+  it("reenvía PATCH /assessment/scores/:id", async () => {
+    proxy.mockResolvedValue(new Response("{}", { headers: { "content-type": "application/json" } }));
+    await forward(req("PATCH", "http://localhost/api/assessment/scores/s1"), ["assessment", "scores", "s1"]);
+    expect(proxy).toHaveBeenCalledWith(expect.any(Request), "/assessment/scores/s1");
+  });
+
+  // [2026-11-25]: avatar del perfil para Angular → GET /profile/me permitido; PATCH no (va por Server Action)
+  it("reenvía GET /profile/me y rechaza PATCH", async () => {
+    proxy.mockResolvedValue(new Response("{}", { headers: { "content-type": "application/json" } }));
+    await forward(req("GET", "http://localhost/api/profile/me"), ["profile", "me"]);
+    expect(proxy).toHaveBeenCalledWith(expect.any(Request), "/profile/me");
+    expect((await forward(req("PATCH", "http://localhost/api/profile/me"), ["profile", "me"])).status).not.toBe(200);
+  });
+
   it("404 si el prefijo no está en la lista blanca o el segmento es sospechoso", async () => {
-    expect((await forward(req("GET"), ["users"])).status).toBe(404);
+    expect((await forward(req("GET"), ["secret"])).status).toBe(404); // [2026-11-18]: «users» ya está permitido (GET, buscador de «Enviar aviso» · RF-152)
     expect((await forward(req("GET"), ["reports", "export", ".."])).status).toBe(404);
     expect(proxy).not.toHaveBeenCalled();
   });
 
   it("405 si el método no está permitido", async () => {
-    expect((await forward(req("POST"), ["notifications", "stream"])).status).toBe(405);
+    expect((await forward(req("PUT"), ["users"])).status).toBe(405); // [2026-11-22]: notifications ya admite PUT (preferencias) → se prueba con «users» (solo GET)
   });
 
   it("marca el flujo SSE como no transformable", async () => {

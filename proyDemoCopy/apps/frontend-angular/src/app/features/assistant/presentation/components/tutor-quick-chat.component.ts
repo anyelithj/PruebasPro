@@ -10,9 +10,10 @@ import { ConversationChatComponent } from './conversation-chat.component';
 // [Patrón]: Container (trae sus providers: se crea solo al abrir la pestaña) + Composition (ConversationChatComponent) | [Principio]: DRY (AssistantFacade) + SRP | [Paradigma]: Declarativo + Reactivo
 // [A11y]: etiquetas sr-only en los selectores · eliminar pide un segundo clic («¿Eliminar?») antes de borrar, sin ventanas sobre el <dialog> del chatbot
 
+import { DictationButtonComponent } from '@shared/ui/atoms/dictation-button/dictation-button.component'; // [2026-11-24]: micrófono dentro del campo del chat
 @Component({
   selector: 'aula-tutor-quick-chat',
-  imports: [ConversationChatComponent, IconComponent],
+  imports: [DictationButtonComponent, ConversationChatComponent, IconComponent],
   providers: [{ provide: AssistantRepository, useClass: AssistantHttpRepository }, AssistantFacade],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex min-h-0 flex-1 flex-col gap-2' },
@@ -26,7 +27,7 @@ import { ConversationChatComponent } from './conversation-chat.component';
         }
       </select>
       <label class="sr-only" for="quick-level">{{ t.level }}</label>
-      <select id="quick-level" class="control min-h-9 w-20 py-1 text-sm" [value]="facade.level()" (change)="facade.level.set($any($event.target).value)">
+      <select id="quick-level" class="control min-h-9 w-20 py-1 text-sm" [value]="facade.level()" (change)="facade.pickLevel($any($event.target).value)">
         @for (l of levels; track l) {
           <option [value]="l">{{ l }}</option>
         }
@@ -54,10 +55,15 @@ import { ConversationChatComponent } from './conversation-chat.component';
     @if (facade.error(); as err) {
       <p role="alert" class="type-meta text-tone-danger">{{ err }}</p>
     }
-    <form class="flex gap-2" (submit)="$event.preventDefault(); send()">
+    <!-- [2026-11-24]: campo y botón con la MISMA altura (h-10) y alineados al centro (antes el botón btn-sm quedaba más bajo) -->
+    <form class="flex items-center gap-2" (submit)="$event.preventDefault(); send()">
       <label for="quick-message" class="sr-only">{{ t.placeholder }}</label>
-      <input id="quick-message" class="control min-w-0 flex-1" maxlength="2000" autocomplete="off" [placeholder]="t.placeholder" [value]="draft()" (input)="draft.set($any($event.target).value)" />
-      <button type="submit" class="btn btn-primary btn-sm" [disabled]="facade.streaming() || !draft().trim()"><aula-icon name="send" /> {{ t.send }}</button>
+      <!-- [2026-11-24 · pedido del usuario]: micrófono DENTRO del campo (dictado del navegador → se añade a lo escrito) -->
+      <span class="relative min-w-0 flex-1">
+        <input id="quick-message" class="control h-10 w-full pr-11" maxlength="2000" autocomplete="off" [placeholder]="t.placeholder" [value]="draft()" (input)="draft.set($any($event.target).value)" />
+        <aula-dictation-button class="absolute right-1 top-1" [lang]="facade.language()" (heard)="draft.set((draft() + ' ' + $event).trim())" />
+      </span>
+      <button type="submit" class="btn btn-primary h-10" [disabled]="facade.streaming() || !draft().trim()">{{ t.send }}</button><!-- [2026-11-24 · pedido del usuario]: Enviar sin icono -->
     </form>
   `,
 })

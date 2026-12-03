@@ -1,5 +1,6 @@
 import { ActivitySectionsComponent, PillNavComponent } from '@shared/ui/molecules/pill-nav/pill-nav.component'; // [2026-10-23]: pills de secciones (y vistas)
 import { IconComponent } from '@shared/ui/atoms/icon/icon.component';
+import { LevelTintDirective } from '@shared/ui/atoms/level-tint/level-tint.directive';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -22,7 +23,7 @@ import { LevelBadgeComponent } from '../components/level-badge.component';
 
 @Component({
   selector: 'aula-dialogue-library-page',
-  imports: [IconComponent, ActivitySectionsComponent, PillNavComponent, 
+  imports: [IconComponent, LevelTintDirective, ActivitySectionsComponent, PillNavComponent, 
 
     NgTemplateOutlet,
     RouterLink,
@@ -72,7 +73,7 @@ import { LevelBadgeComponent } from '../components/level-badge.component';
           </p>
         }
         @case ('success') {
-          <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <ul class="grid auto-rows-fr gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             @for (d of libraryShown(); track d.id) {
               <li>
                 <ng-container
@@ -87,7 +88,7 @@ import { LevelBadgeComponent } from '../components/level-badge.component';
       @if (staff() && dialogues.mine.status() === 'success') {
         <section class="mt-8" aria-labelledby="dialogues-mine">
           <h2 id="dialogues-mine" class="title-section mb-3">{{ tx.mine }}</h2>
-          <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <ul class="grid auto-rows-fr gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             @for (d of dialogues.mine.data(); track d.id) {
               <li>
                 <ng-container
@@ -104,7 +105,7 @@ import { LevelBadgeComponent } from '../components/level-badge.component';
       @if (admin() && dialogues.pending.status() === 'success') {
         <section class="mt-8" aria-labelledby="dialogues-pending">
           <h2 id="dialogues-pending" class="title-section mb-3"><aula-icon name="shield-check" /> {{ tx.pending }}</h2>
-          <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <ul class="grid auto-rows-fr gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             @for (d of dialogues.pending.data(); track d.id) {
               <li>
                 <ng-container
@@ -120,20 +121,32 @@ import { LevelBadgeComponent } from '../components/level-badge.component';
       }
 
       <ng-template #card let-d let-link="link">
-        <article class="surface flex h-full flex-col gap-2 p-4">
-          <h3 class="title-card">
-            <a class="text-foreground hover:underline" [routerLink]="link">{{ d.title }}</a>
-          </h3>
-          <p class="flex flex-wrap items-center gap-1.5 type-meta">
-            <span class="badge bg-tone-brand-soft text-tone-brand">{{
-              i18n.languageName(d.language)
-            }}</span>
-            <aula-level-badge [level]="d.level" [status]="d.levelStatus" [labels]="tx.levelBadge" />
-          </p>
-          <p class="type-meta text-muted-foreground">{{ speakers(d) }}</p>
-          <a class="btn btn-outline btn-sm mt-auto self-start" [routerLink]="link"
-            >{{ tx.open }} →</a
-          >
+        <!-- [Tarjeta teñida · 2026-11-18]: MISMO diseño que Exámenes, Cursos y Recursos (tint-card) → cabecera con el color del nivel, icono y título -->
+        <article class="tint-card" aulaLevelCard [aulaLevel]="d.level">
+          <!-- [Diseño 38 · 2026-11-22]: portada (icono grande + chips encima) · título e idioma en el cuerpo · botón a todo el ancho -->
+          <div class="tint-card-head">
+            <p class="tint-card-chips"><span class="tint-chip">{{ tx.open }}</span><span class="tint-chip font-mono">{{ d.language.toUpperCase() }}</span></p>
+            <span class="tint-card-icon" aria-hidden="true"><aula-icon name="messages-square" [size]="32" /></span>
+          </div>
+          <div class="tint-card-body">
+            <p class="flex flex-wrap items-center justify-between gap-2">
+              @if (d.level) {
+                <span class="tint-card-level">{{ d.level }}</span>
+              }
+              <span class="type-meta text-muted-foreground">{{ i18n.languageName(d.language) }}</span>
+            </p>
+            <h3 class="title-card line-clamp-2">
+              <a class="hover:underline" [routerLink]="link">{{ d.title }}</a>
+            </h3>
+            <p class="flex flex-wrap items-center gap-1.5 type-meta">
+              <aula-level-badge [level]="d.level" [status]="d.levelStatus" [labels]="tx.levelBadge" />
+            </p>
+            <p class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground"><span><aula-icon name="users" /> {{ speakers(d) }}</span></p>
+          </div>
+          <!-- [2026-11-18 · Estructura común]: igual que la tarjeta de Exámenes → chips (tipo · nivel), título, «EN Inglés»; cuerpo con insignias y datos con icono; pie con botón primario a la derecha (sin verde) -->
+          <div class="tint-card-foot">
+            <a class="btn btn-primary btn-sm" [routerLink]="link">{{ tx.open }}</a>
+          </div>
         </article>
       </ng-template>
     </aula-card-page>

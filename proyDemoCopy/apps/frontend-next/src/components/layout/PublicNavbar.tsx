@@ -5,16 +5,17 @@ import Link from "next/link";
 import { BRAND } from "@/config/brand";
 import { PUBLIC_THEMES, THEME_STORAGE_KEY, isTheme } from "@aula/ui-tokens/tailwind-preset";
 import { applyTheme, usePreferences } from "@/components/layout/PreferencesProvider";
-import { LanguageMenu, ThemeMenu, TopbarSearch } from "@/components/portal/PortalToolbar";
+import { LanguageMenu, ThemeToggle } from "@/components/portal/PortalToolbar";
 // [PublicNavbar]: barra de las páginas públicas (landing, login, registro) — marca, secciones, tema Claro/Oscuro e idioma | [Patrón]: Composite + DRY (reutiliza ThemeMenu/LanguageMenu del portal) | [Principio]: SRP | [Paradigma]: Declarativo
 
 // [Secciones de la landing]: anclas internas (solo en la home)
 // [Sprint 7.13]: el orden del informe (Idiomas, Niveles, Cómo funciona, Planes y FAQ)
 // [2026-11-06 · Misma barra en todas las páginas públicas]: rutas absolutas «/#…» → desde /login o /idiomas/* también llevan a la sección de la landing
+// [2026-11-20 · diseño docs/aula_de_idiomas…landing_page]: Cómo funciona · Idiomas · Niveles · Precios · Preguntas (mismo orden que las secciones; logo, idioma, tema y botones sin cambios)
 const SECTIONS = [
-  { href: "/#cursos", key: "courses" }, // Primero: los cursos de idiomas son el servicio principal de la plataforma
-  { href: "/#niveles", key: "levels" },
   { href: "/#como-funciona", key: "how" },
+  { href: "/#cursos", key: "courses" },
+  { href: "/#niveles", key: "levels" },
   { href: "/#planes", key: "pricing" },
   { href: "/#faq", key: "faq" },
 ] as const;
@@ -69,11 +70,10 @@ export function PublicNavbar() {
           ))}
         </nav>
 
-        {/* [Buscador · 2026-10-30]: el mismo del portal | con las anclas de la landing solo cabe desde xl */}
-        <TopbarSearch className="hidden max-w-sm flex-1 xl:block" />
+        {/* [2026-11-20]: el buscador vive en la sección de cursos de la landing (LanguagesGrid), no en la barra */}
 
         <div className="flex items-center gap-1.5">
-          <ThemeMenu themes={PUBLIC_THEMES} />
+          <ThemeToggle /> {/* [2026-11-20]: botón claro/oscuro (☀/☾) en vez del menú de temas */}
           <LanguageMenu />
           {/* [2026-10-23 · 4.º pase]: «Iniciar sesión» vuelve a su color de contorno (distinto del morado de «Registrarse») · ambos con el radio de «Comenzar gratis» (btn-cta) */}
           <Link href="/login" className="btn btn-outline btn-sm btn-cta hidden [--btn-h:2.25rem] sm:inline-flex">

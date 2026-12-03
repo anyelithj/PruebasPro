@@ -1,47 +1,46 @@
 import { ChangeDetectionStrategy, Component, input } from '@angular/core';
-import { RouterLink } from '@angular/router';
-import { LevelTintDirective } from '@shared/ui/atoms/level-tint/level-tint.directive';
+import { TintCardComponent } from '@shared/ui/molecules/tint-card/tint-card.component'; // [2026-11-18]: tarjeta de catálogo común (cabecera teñida · cuerpo · pie)
+import { IconComponent } from '@shared/ui/atoms/icon/icon.component';
+import { RouterLink } from '@angular/router'; // [2026-11-23]: enlace «Karaoke» (navegación SPA)
 // [SongCardComponent · Presentacional · Sprint 9.8 · RF-115/RF-128]: canción con idioma, nivel, estado (si no está publicada) y licencia visible | [Patrón]: Presentational Component | [Principio]: SRP + transparencia de derechos (la licencia siempre se ve) | [Paradigma]: Declarativo
 
 @Component({
   selector: 'aula-song-card',
-  imports: [RouterLink, LevelTintDirective],
+  imports: [TintCardComponent, IconComponent, RouterLink],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'block' },
+  host: { class: 'block h-full' }, // [2026-11-26]: llena la celda de la rejilla (auto-rows-fr) → todas las tarjetas con la misma altura
   template: `
-    <article
-      [aulaLevel]="level()"
-      class="surface flex h-full flex-col gap-2 border-l-4 border-l-(--lvl) p-4"
-    >
-      <h3 class="title-card">
-        <a
-          [routerLink]="link()"
-          class="text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >{{ title() }}</a
-        >
-      </h3>
-      @if (artist()) {
-        <p class="text-muted-foreground">{{ artist() }}</p>
+    <!-- [2026-11-18 · Tarjeta común]: <aula-tint-card> = mismo diseño que la tarjeta de Exámenes «Final de curso» (cabecera teñida del nivel, chips, título, «EN Inglés»; cuerpo con insignias y datos con icono; pie con botón primario) -->
+    <aula-tint-card [title]="title()" icon="music" [level]="level()" [language]="language()" [link]="link()" [action]="actionLabel()">
+      @if (artist() || statusLabel()) {
+        <p class="flex flex-wrap items-center gap-1.5">
+          @if (artist()) {
+            <span class="badge bg-tone-brand-soft text-tone-brand"><aula-icon name="mic" /> {{ artist() }}</span>
+          }
+          @if (statusLabel()) {
+            <span class="badge bg-tone-warning-soft text-tone-warning">{{ statusLabel() }}</span>
+          }
+        </p>
       }
-      <p class="flex flex-wrap gap-1.5 type-meta">
-        <span class="badge bg-tone-brand-soft text-tone-brand">{{ languageName() }}</span>
-        <span class="badge bg-muted font-bold">{{ level() }}</span>
-        @if (statusLabel()) {
-          <span class="badge bg-tone-warning-soft text-tone-warning">{{ statusLabel() }}</span>
-        }
-      </p>
-      <p class="mt-auto type-meta text-muted-foreground">© {{ licenseLabel() }}</p>
-      <a [routerLink]="link()" class="btn btn-outline btn-sm self-start">{{ actionLabel() }} →</a>
-    </article>
+      <p class="text-xs text-muted-foreground">© {{ licenseLabel() }}</p>
+      <!-- [Karaoke · 2026-11-23]: opción directa al modo karaoke de la canción (?modo=karaoke) · el botón del pie («Escuchar») no cambia -->
+      @if (songId()) {
+        <a class="inline-flex items-center gap-1.5 text-sm font-semibold text-primary hover:underline" [routerLink]="['/musica/cancion', songId()]" [queryParams]="{ modo: 'karaoke' }" [attr.aria-label]="karaokeLabel() + ': ' + title()">
+          {{ karaokeLabel() }}
+        </a>
+      }
+    </aula-tint-card>
   `,
 })
 export class SongCardComponent {
   readonly title = input.required<string>();
   readonly artist = input('');
-  readonly languageName = input.required<string>();
+  readonly language = input.required<string>(); // [2026-11-18]: código ISO → «EN Inglés» (antes el nombre ya traducido)
   readonly level = input.required<string>();
   readonly statusLabel = input(''); // Vacío = publicada (no se muestra)
   readonly licenseLabel = input.required<string>();
   readonly link = input.required<string | string[]>();
   readonly actionLabel = input('Escuchar');
+  readonly songId = input(''); // [2026-11-23]: con id → enlace «Karaoke» en el cuerpo | vacío = sin enlace
+  readonly karaokeLabel = input('Karaoke');
 }

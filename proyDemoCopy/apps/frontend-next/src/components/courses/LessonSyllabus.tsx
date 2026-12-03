@@ -1,6 +1,13 @@
 "use client"; // [Next.js]: Client Component → subtema seleccionado, marcar «Estudiado» y seguimiento del apartado visible
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BookOpenText, ChevronLeft, ChevronRight, PartyPopper } from "lucide-react";
+
+// [HIGHLIGHT_CSS · 2026-11-18]: CSS Custom Highlight API → frase que suena (fondo suave) y palabra que se pronuncia (amarillo + subrayado: no solo color · WCAG 1.4.1)
+// Va aquí como texto y no en globals.css: Lightning CSS (optimizador de `next build`) no reconoce `::highlight()` y emitía 2 avisos | los rangos los pone este componente con `CSS.highlights`
+// `<style href precedence>` (React 19): React la sube al <head> una sola vez aunque haya varias instancias | [Principio]: colocation (estilo junto a quien lo usa)
+const HIGHLIGHT_CSS =
+  "::highlight(reading-sentence){background-color:color-mix(in oklab,var(--primary) 16%,transparent)}" +
+  "::highlight(reading-word){background-color:rgb(252 211 77 / .8);color:var(--foreground);text-decoration:underline 2px}";
 import { Markdown } from "@/components/shared/Markdown";
 import { ProgressBar } from "@/components/courses/ProgressBar";
 import { STATUS_PILL, statusPillStyle, timelineDotStyle } from "@/components/courses/SyllabusList";
@@ -125,6 +132,9 @@ export function LessonSyllabus({ content, color, lang }: { content: string | nul
   return (
     // [Mismo diseño que «Recursos»]: sección con borde superior, <h2 class="title-section"> y tarjetas `surface` en rejilla (apilado en móvil)
     <section aria-labelledby="lesson-syllabus-title" className="scroll-mt-4 space-y-3 border-t border-border pt-6">
+      <style href="lesson-highlights" precedence="default">
+        {HIGHLIGHT_CSS}
+      </style>
       <h2 id="lesson-syllabus-title" className="title-section flex items-center gap-2">
         <BookOpenText aria-hidden className="size-5" style={{ color }} /> Temario del curso
       </h2>

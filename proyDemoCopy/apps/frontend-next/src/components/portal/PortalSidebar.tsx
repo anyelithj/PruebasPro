@@ -123,6 +123,7 @@ export function PortalSidebar({
 
       <aside
         id={MOBILE_NAV_ID}
+        data-portal-sidebar // [2026-11-18]: oculto en el modal «Editar» (modo incrustado, globals.css)
         className={cn(
           "fixed top-0 left-0 z-50 lg:sticky lg:z-auto",
           "h-dvh w-[260px] max-w-[85vw] overflow-y-auto overflow-x-hidden", // `h-dvh` (CSS dvh): alto real en móviles con barra del navegador

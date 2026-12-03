@@ -19,6 +19,24 @@ export const handlers = [
   ),
   http.patch(`${API}/notifications/:id/read`, () => HttpResponse.json(envelope({ updated: 1 }))),
   http.patch(`${API}/notifications/me/read`, () => HttpResponse.json(envelope({ updated: 1 }))),
+  // [RF-152]: borrar leídas, borrar una y aviso del ADMIN (rutas estáticas antes de :id, igual que NestJS)
+  http.delete(`${API}/notifications/me/read`, () => HttpResponse.json(envelope({ deleted: 1 }))),
+  http.delete(`${API}/notifications/:id`, () => HttpResponse.json(envelope({ deleted: 1 }))),
+  http.post(`${API}/notifications`, () => HttpResponse.json(envelope({ sent: 3 }))),
+  // [RF-152]: buscador de destinatarios (GET /users?search=) — un activo y un inactivo (el inactivo no debe aparecer)
+  http.get(`${API}/users`, () =>
+    HttpResponse.json(
+      envelope({
+        data: [
+          { id: '0b6e3c1e-8f7a-4d8e-9a43-1d2c3b4a5f60', email: 'ana@aula.test', firstName: 'Ana', lastName: 'Ruiz', role: 'USER', isActive: true },
+          { id: '1c7f4d2f-9a8b-4e9f-8b54-2e3d4c5b6a71', email: 'bea@aula.test', firstName: 'Bea', lastName: null, role: 'USER', isActive: false },
+        ],
+        total: 2,
+        page: 1,
+        limit: 8,
+      }),
+    ),
+  ),
   http.get(`${API}/reports/export/me`, () => HttpResponse.json(envelope([]))),
   // [Sprint 10.3]: palabras marcadas del diccionario (cualquier texto con <aula-word-lookup> las pide para resaltarlas)
   http.get(`${API}/vocabulary/words`, () => HttpResponse.json(envelope([]))),

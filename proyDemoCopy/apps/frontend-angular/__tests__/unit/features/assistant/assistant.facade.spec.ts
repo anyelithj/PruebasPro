@@ -24,6 +24,19 @@ function setup(stream: AssistantRepository['stream'], extra: Partial<AssistantRe
 }
 
 describe('AssistantFacade', () => {
+  // [2026-11-22 · diseño 14]: «Latencia media» = media de ms hasta el PRIMER token de cada respuesta (los tokens siguientes no cuentan)
+  it('avgLatency: null sin respuestas; media del primer token de cada respuesta', () => {
+    const now = jest.spyOn(performance, 'now');
+    const facade = setup(() => from([{ type: 'token', text: 'a' }, { type: 'token', text: 'b' }, { type: 'done' }] as ChatChunk[]));
+    expect(facade.avgLatency()).toBeNull();
+    now.mockReturnValueOnce(1000).mockReturnValueOnce(1100); // envío → 1.er token: 100 ms
+    facade.send('uno');
+    now.mockReturnValueOnce(2000).mockReturnValueOnce(2300); // 300 ms
+    facade.send('dos');
+    expect(facade.avgLatency()).toBe(200);
+    now.mockRestore();
+  });
+
   it('construye la respuesta con los tokens y guarda la sesión', () => {
     const chunks: ChatChunk[] = [{ type: 'session', sessionId: 's-1' }, { type: 'token', text: 'Hola ' }, { type: 'token', text: 'Ana' }, { type: 'done' }];
     const calls: unknown[] = [];

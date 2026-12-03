@@ -130,11 +130,14 @@ describe('versiones, subpáginas y género', () => {
     '<li><a href="/wiki/Century_Magazine/Volume_94/Issue_3/%22Through%22">Century</a></li>' +
     '<li><a href="/wiki/Century_Magazine">Century Magazine</a></li></ul>';
   it('versionLink sigue la versión con el mismo título', () => {
-    expect(versionLink(html, '"Through"')).toBe('Century Magazine/Volume 94/Issue 3/"Through"');
+    expect(versionLink(html, '"Through"')).toBe(
+      'Century Magazine/Volume 94/Issue 3/"Through"',
+    );
     expect(versionLink('<p>texto</p>', 'X')).toBeNull();
   });
   it('subpageLinks ignora revista, volumen y autor', () => {
-    const idx = '<a href="/wiki/Libro/I">I</a><a href="/wiki/Libro/II">II</a><a href="/wiki/Revista">R</a>';
+    const idx =
+      '<a href="/wiki/Libro/I">I</a><a href="/wiki/Libro/II">II</a><a href="/wiki/Revista">R</a>';
     expect(subpageLinks(idx, 'Libro')).toEqual(['Libro/I', 'Libro/II']);
   });
   it('genreOfCategory', () => {
@@ -157,7 +160,9 @@ describe('WikisourceAdapter · límite de peticiones', () => {
     global.fetch = fetchMock as never;
     const ws = new WikisourceAdapter({ get: () => undefined } as never);
     const started = Date.now();
-    await expect(ws.getById(1_100_000_123)).rejects.toThrow(/ocupado|no responde/);
+    await expect(ws.getById(1_100_000_123)).rejects.toThrow(
+      /ocupado|no responde/,
+    );
     expect(Date.now() - started).toBeLessThan(2_000);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });

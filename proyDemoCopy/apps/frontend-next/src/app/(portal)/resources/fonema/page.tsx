@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { BackLink } from "@/components/shared/BackLink"; // [Reutilización]: el «Volver» único que recuerda los filtros de /resources
-import { ResourcePreview } from "@/components/curriculum/ResourcePreview";
-import { findInChart, PhonemeSheet } from "@/components/curriculum/PhonemeSheet"; // [2026-11-14]: la ficha del fonema es un componente → Gestión usa la MISMA
+import { PronunciationItemsTable } from "@/components/curriculum/PronunciationItemsTable"; // [2026-11-24]: fichas del docente como «Cuándo se usa» en tabla numerada
+import { findInChart, findSheet, phonemeOfRecord, PhonemeSheet } from "@/components/curriculum/PhonemeSheet"; // [2026-11-14]: la ficha del fonema es un componente → Gestión usa la MISMA
 import { phonemeTopic } from "@/config/ipa-chart";
 import { listCurriculum } from "@/lib/curriculum-api";
 import { isLanguage } from "@/lib/languages";
-import { backLabel, type CurriculumItem } from "@/types/curriculum";
+import { backLabel, type CurriculumItem, type PronunciationContent } from "@/types/curriculum";
 import type { Language } from "@/types/quiz";
 // [Página /resources/fonema · 2026-10-27]: DETALLE de un fonema al pulsar su tarjeta en Recursos › Pronunciación — explicación, posición de la boca, 10 palabras con IPA y traducción,
 // frases, pares mínimos, errores típicos de hispanohablantes y las fichas publicadas por los docentes para ese fonema
@@ -24,16 +24,22 @@ interface SearchParams {
 export default async function PhonemePage(props: { searchParams: Promise<SearchParams> }) {
   const sp = await props.searchParams;
   const language: Language = isLanguage(sp.language) ? (sp.language as Language) : "en";
-  const found = sp.p ? findInChart(language, sp.p) : null;
-  if (!found) notFound(); // `notFound()` (Next.js): corta el render y muestra la 404 del portal
+  const chart = sp.p ? findInChart(language, sp.p) : null;
+  if (!sp.p) notFound(); // `notFound()` (Next.js): corta el render y muestra la 404 del portal
 
-  // [Fichas del docente]: recursos de Pronunciación publicados cuyo TEMA es este fonema («/ʃ/ · she») | fallo → sin bloque (nunca rompe la página)
+  // [Fichas del docente]: recursos de Pronunciación publicados de ESTE sonido — por su tema «/ʃ/ · she» o por su campo «phoneme» (BD) | fallo → sin bloque
+  // [2026-11-28 · pedido del usuario «la ficha SIEMPRE con el diseño de /resources/fonema»]: un sonido que no está en el alfabeto también abre aquí con sus registros
+  // ponytail: se leen hasta 100 registros del idioma y se filtran por sonido; con más, añadir el filtro `phoneme` al endpoint de NestJS
   let teacherItems: CurriculumItem[] = [];
   try {
-    teacherItems = (await listCurriculum({ topic: phonemeTopic(found.phoneme), language, kind: "pronunciation", status: "approved", limit: 20 })).data;
+    const all = (await listCurriculum({ language, kind: "pronunciation", status: "approved", limit: 100 })).data;
+    teacherItems = all.filter((it) => (chart && it.topic === phonemeTopic(chart.phoneme)) || phonemeOfRecord(it.topic, it.content as unknown as PronunciationContent) === sp.p);
   } catch {
     teacherItems = [];
   }
+  const contents = teacherItems.map((it) => it.content as unknown as PronunciationContent);
+  const found = findSheet(language, sp.p, contents);
+  if (!found) notFound();
 
   return (
     <div className="fade-in w-full space-y-5 py-4">
@@ -44,17 +50,12 @@ export default async function PhonemePage(props: { searchParams: Promise<SearchP
         language={language}
         topic={found.topic}
         phoneme={found.phoneme}
-        items={
-          teacherItems.length > 0 && (
-            <ul className="grid gap-3 sm:grid-cols-2">
-              {teacherItems.map((it) => (
-                <li key={it.id} className="rounded-xl border border-border bg-card p-3" lang={it.language}>
-                  <ResourcePreview kind={it.kind} content={it.content} language={it.language} />
-                </li>
-              ))}
-            </ul>
-          )
-        }
+        // [2026-11-22]: imagen/video de la boca = la primera ficha del docente que la tenga (campo `mouthMedia`, BD)
+        mouthMedia={teacherItems.map((it) => (it.content as { mouthMedia?: string }).mouthMedia).find(Boolean)}
+        // [2026-11-24]: frases de las fichas del docente (BD) → ejercicios extra del laboratorio de grabación
+        practice={teacherItems.flatMap((it) => ((it.content as unknown as PronunciationContent).examples ?? []).map((e) => ({ text: e.text, ipa: e.ipa, kind: "Ficha del docente", translationEs: e.translationEs })))}
+        contents={contents} // [2026-11-28]: bloques de la ficha guardados en la BD (definición, boca, alerta L1, grafías, pares, excepciones)
+        items={teacherItems.length > 0 && <PronunciationItemsTable items={teacherItems} />}
       />
     </div>
   );

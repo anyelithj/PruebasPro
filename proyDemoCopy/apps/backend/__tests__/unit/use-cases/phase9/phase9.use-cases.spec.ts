@@ -83,12 +83,14 @@ describe('Licencia y revisión de canciones', () => {
     status: Song['status'],
     lines = 3,
     audioKey: string | null = 'k',
+    level: string | null = 'A1', // [2026-11-26]: RF-148 exige nivel para publicar (song-readiness) → el fixture lo trae; null prueba el bloqueo
   ) => {
     const song = {
       id: 's',
       status,
       license: LICENSE,
       audioKey,
+      level,
       reviewNote: '',
     } as Song;
     const access = {
@@ -140,6 +142,9 @@ describe('Licencia y revisión de canciones', () => {
     await expect(
       setup('draft', 0).execute(teacher, 's', 'review'),
     ).rejects.toThrow(/letra/);
+    await expect(
+      setup('draft', 3, 'k', null).execute(teacher, 's', 'review'),
+    ).rejects.toThrow(/nivel/); // [2026-11-26 · RF-148]: sin nivel no se envía
     await expect(
       setup('review').execute(admin, 's', 'rejected'),
     ).rejects.toThrow(/por qué/);

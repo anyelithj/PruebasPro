@@ -98,7 +98,7 @@ export class GrammarTopicsController {
     return all.filter(
       (t) =>
         (staff || t.status === 'published') &&
-        (mine !== '1' || t.createdBy === u.sub),
+        (mine !== '1' || u.role === Role.ADMIN || t.createdBy === u.sub), // [Fix 2026-11-22]: el ADMIN gestiona todas las fichas (antes solo veía las suyas → Gestión ≠ Recursos)
     );
   }
 

@@ -20,6 +20,7 @@ import {
   type ManualArticle,
   type ManualEntry,
   type ReindexResult,
+  type GuideTurn,
 } from '../domain/models/help';
 // [HelpHttpRepository · Infraestructura]: HttpClient hacia /api/help/* (BFF de Next.js → NestJS → FastAPI) | [Patrón]: Adapter + Repository | [Principio]: SRP (único lugar con HTTP) + DIP + DRY (SSE por POST con shared/utils/sse-post, igual que el tutor) | [Paradigma]: Reactivo (RxJS)
 // [Seguridad]: ids y slugs codificados en la URL · respuestas validadas con Zod · el rol nunca se envía (lo pone el JWT)
@@ -81,5 +82,12 @@ export class HelpHttpRepository extends HelpRepository {
 
   deleteConversation(sessionId: string): Observable<void> {
     return this.http.delete(`${this.base}/conversations/${this.seg(sessionId)}`).pipe(map(() => undefined));
+  }
+
+  // [conversation · 2026-11-25]: { messages: [{ role, content }] } (FastAPI vía NestJS) → turnos del chat | `map` (RxJS) + filtro de roles conocidos
+  conversation(sessionId: string): Observable<GuideTurn[]> {
+    return this.http.get<{ messages?: { role: string; content: string }[] }>(`${this.base}/conversations/${this.seg(sessionId)}`).pipe(
+      map((c) => (c.messages ?? []).filter((m) => m.role === 'user' || m.role === 'assistant').map((m) => ({ role: m.role as GuideTurn['role'], content: m.content }))),
+    );
   }
 }

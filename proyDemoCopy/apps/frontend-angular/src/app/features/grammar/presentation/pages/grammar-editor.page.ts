@@ -151,7 +151,8 @@ import { GrammarSectionFormComponent } from '../components/grammar-section-form.
 
             <section aria-labelledby="ge-preview" class="border-t border-border pt-4">
               <h2 id="ge-preview" class="title-section mb-3"><aula-icon name="eye" /> {{ ex.preview }}</h2>
-              <aula-grammar-card [topic]="t" [languageName]="i18n.languageName(t.language ?? '')" [sectionLabels]="tx.sections" [listenLabel]="tx.listen" [unreviewedLabel]="tx.unreviewed" />
+              <aula-grammar-card [topic]="t" [languageName]="i18n.languageName(t.language ?? '')" [sectionLabels]="tx.sections"
+              [labels]="tx.sheet" [listenLabel]="tx.listen" [unreviewedLabel]="tx.unreviewed" />
             </section>
           }
         </section>

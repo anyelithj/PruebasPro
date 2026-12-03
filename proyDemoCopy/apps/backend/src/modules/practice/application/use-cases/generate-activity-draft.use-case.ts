@@ -17,6 +17,7 @@ import {
 import { itemProblem } from '../../domain/item-rules';
 import {
   inTargetLanguage,
+  lacksTarget,
   looksSpanish,
   strictLine,
   wrongLanguage,
@@ -52,6 +53,31 @@ export const offLanguage = (i: Pick<ItemInput, 'prompt' | 'options'>, language: 
   const text = [i.prompt, ...(i.options ?? [])].join(' ');
   return (language !== 'es' && looksSpanish(text)) || wrongLanguage(text, language) !== null;
 };
+// [draftProblem · 2026-11-30 · «algunas opciones no concuerdan con el resultado»]: reglas EXTRA para lo que propone la IA (las de `itemProblem` valen
+//   también para lo escrito a mano): marcadores «<…>» sin rellenar, huecos sin «___» o con distinto nº de respuestas, respuesta = índice («0», «1»)
+//   en vez de la palabra, respuesta que no está entre las opciones, «ordenar» con huecos y frase sin ninguna palabra del idioma pedido
+//   Función pura (exportada → testeada) | [Patrón]: Specification | [Principio]: Fail Fast (se descarta y se pide otro lote)
+export function draftProblem(i: Pick<ItemInput, 'itemType' | 'prompt' | 'options' | 'accepted'>, language: string): string | null {
+  const answers = i.accepted.flat();
+  const options = i.options ?? [];
+  if (/[<>]/.test(i.prompt)) return 'placeholder';
+  if (lacksTarget(i.prompt.replace(/_+/g, ' '), language)) return 'language';
+  if (i.itemType === 'fill_blank') {
+    const blanks = i.prompt.match(/_{2,}/g)?.length ?? 0; // `match` con /g: cada «___» es un hueco
+    if (!blanks || blanks !== i.accepted.length) return 'blanks';
+    if (answers.every((a) => /^\d+$/.test(a.trim()))) return 'index';
+    if (options.length && !answers.every((a) => options.includes(a))) return 'options';
+  }
+  if (i.itemType === 'multiple_choice' && answers.every((a) => /^\d+$/.test(a.trim())) && !options.every((o) => /^\d+$/.test(o))) return 'index';
+  if (i.itemType === 'drag_order' && /_{2,}/.test(i.prompt)) return 'blanks';
+  return null;
+}
+
+// [typePlan · 2026-11-30 · «no está generando el contenido de diferentes tipos»]: tipo de CADA ítem del lote, rotando desde un punto al azar
+//   → cada lote mezcla huecos, opción múltiple, ordenar y respuesta abierta | `Array.from` (ES2015) | Función pura salvo `start`
+export const typePlan = (types: readonly ItemType[], count: number, start: number): ItemType[] =>
+  Array.from({ length: count }, (_, k) => types[(start + k) % types.length]);
+
 const promptKey = (s: string): string =>
   s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
@@ -145,14 +171,18 @@ export class GenerateActivityDraftUseCase {
     timeoutMs: number, // [Fix 2026-10-28]: plazo de ESTA inferencia (OllamaClient → 504 claro)
   ): Promise<DraftOutput> {
     const name = LANGUAGE_NAME_EN[req.language];
+    const plan = typePlan(req.itemTypes, req.count, Math.floor(Math.random() * req.itemTypes.length)); // `Math.random` (JS): otro orden en cada lote
     const prompt = [
       strict ? strictLine(req.language) : '',
       `Create ${req.count} ORIGINAL practice items for learners of ${name} (CEFR ${req.level}) about the topic "${req.topic}".`,
       // [Fix 2026-11-06]: el modelo mezclaba idiomas (enunciados en español, explicación en alemán) → regla explícita por campo + ejemplo con marcadores de idioma
       `The topic may be written in Spanish: translate it to ${name}. Language per field: "prompt", "options" and "accepted" ONLY in ${name} (never Spanish); "explanation" and "tip" ONLY in Spanish.`,
-      `Skill: ${req.skill}. Allowed itemType values: ${req.itemTypes.join(', ')}.`,
+      `Skill: ${req.skill}. Use EXACTLY these itemType values, in this order: ${plan.map((t, k) => `${k + 1}) ${t}`).join(', ')}.`,
+      // [2026-11-30]: el modelo devolvía índices («0») como respuesta, opciones que no casaban y marcadores «<…>» → reglas explícitas
+      `Every "prompt" is a complete, natural ${name} sentence (no placeholders like <...>). "accepted" holds the real answer WORDS, never option numbers; for multiple_choice the answer must be copied exactly from "options" and give 3 options.`,
       nounRulePrompt(req.language), // [2026-11-06 · Regla obligatoria de vocabulario]
-      `Return ONLY JSON: {"items":[{"itemType":"...","prompt":"<${name} sentence>","options":["<${name} word>"],"accepted":[["<${name} answer>"]],"explanation":"<explicación breve en español>","tip":"<consejo en español>"}]}.`,
+      // [2026-11-30 · «tarda más de 8 minutos»]: sin «tip» y explicación de ≤ 15 palabras → ~30 % menos tokens por ítem en CPU
+      `Return ONLY JSON: {"items":[{"itemType":"...","prompt":"<${name} sentence>","options":["<${name} word>"],"accepted":[["<${name} answer>"]],"explanation":"<explicación en español, máx. 15 palabras>"}]}.`,
       'Rules: multiple_choice → options are the choices and accepted=[[correct option]]; fill_blank → prompt uses ___ for each blank and accepted has one list per blank;',
       'drag_order → options are the shuffled words and accepted=[[words in correct order]]; mark_errors → prompt is a sentence with errors and accepted=[["index of wrong word", ...]] (0-based);',
       'open_answer → accepted=[[model answer]].',
@@ -171,7 +201,7 @@ export class GenerateActivityDraftUseCase {
       prompt,
       options: {
         temperature: 0.4,
-        num_predict: Math.min(1500, 200 + req.count * 220), // [Fix 2026-10-31]: tope según la tanda → 1500 tokens a 4 tokens/s son 375 s, más que el plazo
+        num_predict: Math.min(1200, 150 + req.count * 160), // [Fix 2026-10-31 → 2026-11-30]: tope según la tanda (sin «tip» cada ítem cabe en ~160 tokens)
         num_ctx: req.sourceText ? 8192 : 4096,
       }, // Más contexto si hay material
       timeoutMs,
@@ -202,12 +232,13 @@ export class GenerateActivityDraftUseCase {
         accepted: x.accepted.map((a) =>
           Array.isArray(a) ? a.map(String) : [String(a)],
         ),
-        explanation: unlabel(x.explanation).slice(0, 600),
+        // [2026-11-30]: la explicación va en español; si llegó en el idioma de estudio se deja vacía (el docente la escribe si quiere)
+        explanation: ((e) => (req.language !== 'es' && e && !looksSpanish(e) ? '' : e))(unlabel(x.explanation)).slice(0, 600),
         tip: unlabel(x.tip).slice(0, 400),
         corrections: {},
       }))
       .filter(
-        (x) => req.itemTypes.includes(x.itemType) && itemProblem(x) === null,
+        (x) => req.itemTypes.includes(x.itemType) && itemProblem(x) === null && draftProblem(x, req.language) === null,
       );
     const inLang = items.filter((x) => !offLanguage(x, req.language));
     return {

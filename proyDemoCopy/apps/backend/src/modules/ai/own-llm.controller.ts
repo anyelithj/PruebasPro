@@ -17,6 +17,7 @@ import {
 import {
   OwnLlmClientService,
   type CorrectorResult,
+  type LevelEstimate,
   type SpeechOrigin,
   type TextKind,
   type WritingCorrection,
@@ -46,6 +47,12 @@ export class SentenceCorrectionBody {
   @IsIn(['frase', 'titulo', 'expresion'])
   tipo_de_texto?: TextKind;
   @IsOptional() @IsIn(['voz', 'escrito']) origen?: SpeechOrigin;
+}
+
+// [DTO · 2026-11-25]: texto cuyo nivel MCER se estima (selector automático del Corrector y del Tutor) | [Principio]: Fail Fast
+export class LevelEstimateBody {
+  @IsString() @MinLength(3) @MaxLength(5000) text!: string;
+  @IsEnum(Language) language!: Language;
 }
 
 const bearer = (auth?: string): string =>
@@ -80,6 +87,16 @@ export class OwnLlmController {
     @Headers('authorization') auth: string,
   ): Promise<CorrectorResult> {
     return this.ownLlm.correctSentence(body, bearer(auth));
+  }
+
+  // [POST /ai/own-llm/level · 2026-11-25]: nivel MCER estimado del texto (indicadores, sin LLM) | `@Post` + `@Body` (NestJS)
+  @Post('level')
+  @ApiOperation({ summary: 'Estimated CEFR level of a text (fast, deterministic)' })
+  estimateLevel(
+    @Body() body: LevelEstimateBody,
+    @Headers('authorization') auth: string,
+  ): Promise<LevelEstimate> {
+    return this.ownLlm.estimateLevel(body, bearer(auth));
   }
 
   @Get('scope')

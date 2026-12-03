@@ -15,6 +15,7 @@ class LineTimingOut(BaseModel):
     start: float | None
     end: float | None
     confidence: float
+    words: list[tuple[float, float]] | None = None  # [2026-11-22 · karaoke]: (inicio, fin) de cada palabra visible como fracción 0–1 de la línea
 
 
 class AlignResponse(BaseModel):

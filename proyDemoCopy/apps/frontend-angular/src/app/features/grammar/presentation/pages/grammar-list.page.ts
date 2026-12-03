@@ -49,7 +49,7 @@ import { GrammarFacade } from '../../application/grammar.facade';
           <p class="rounded-xl border border-dashed border-border p-6 text-center text-muted-foreground">{{ tx.empty }}</p>
         }
         @case ('success') {
-          <ul class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <ul class="grid auto-rows-fr gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             @for (t of g.topics.data(); track t.id) {
               <li>
                 <a

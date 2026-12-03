@@ -13,10 +13,10 @@ import { splitArticleIpa } from '@aula/shared-schemas';
       <!-- [2026-11-09]: artículo y sustantivo en barras separadas; el artículo en otro color (der Hund → /deːɐ̯/ /ˈhʊnt/) -->
       <span [attr.lang]="tag()" class="tracking-wide" [title]="title()"
         ><span class="font-semibold text-[#f72585]" title="Artículo">/{{ p[0] }}/</span>
-        <span class="text-muted-foreground">/{{ p[1] }}/</span></span
+        <span>/{{ p[1] }}/</span></span
       >
     } @else if (ipa()) {
-      <span [attr.lang]="tag()" class="tracking-wide text-muted-foreground" [title]="title()"
+      <span [attr.lang]="tag()" class="tracking-wide" [title]="title()"
         >/{{ ipa() }}/</span
       >
     } @else {

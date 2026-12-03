@@ -1,8 +1,10 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, signal } from '@angular/core';
+import { cardPager, PaginationComponent } from '@shared/ui/molecules/pagination/pagination.component'; // [2026-11-25]: paginador común
 import { RouterLink } from '@angular/router';
 import { CEFR_LEVELS, READING_GENRES } from '@aula/shared-schemas';
 import { I18nService } from '@core/i18n/i18n.service';
 import { IconComponent } from '@shared/ui/atoms/icon/icon.component';
+import { LevelTintDirective } from '@shared/ui/atoms/level-tint/level-tint.directive';
 import { SpinnerComponent } from '@shared/ui/atoms/spinner/spinner.component';
 import { ActivitySectionsComponent } from '@shared/ui/molecules/pill-nav/pill-nav.component';
 import { FilterPanelComponent } from '@shared/ui/molecules/filter-panel/filter-panel.component'; // [2026-11-11]: panel común
@@ -17,7 +19,7 @@ import { readingMinutes } from '../../domain/models/reading';
 
 @Component({
   selector: 'aula-reading-list-page',
-  imports: [RouterLink, ReadingViewsComponent, CardPageTemplate, SpinnerComponent, IconComponent, ActivitySectionsComponent, FilterPanelComponent],
+  imports: [PaginationComponent, RouterLink, ReadingViewsComponent, CardPageTemplate, SpinnerComponent, IconComponent, LevelTintDirective, ActivitySectionsComponent, FilterPanelComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @let tx = i18n.t().reading;
@@ -52,27 +54,42 @@ import { readingMinutes } from '../../domain/models/reading';
           @if (!shown().length) {
             <p role="status" class="rounded-xl border border-dashed border-border p-4 text-center text-muted-foreground">{{ tx.empty }}</p>
           }
-          <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            @for (r of shown(); track r.id) {
+          <ul class="grid auto-rows-fr gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+            @for (r of cards.rows(); track r.id) {
               <li>
-                <article class="surface flex h-full flex-col gap-2 p-4">
-                  <h2 class="title-section">
-                    <a class="text-foreground hover:underline" [routerLink]="['/lectura', r.id]" [attr.lang]="r.language">{{ r.title }}</a>
-                  </h2>
-                  <p class="flex flex-wrap items-center gap-1.5 type-meta">
-                    <span class="badge bg-tone-brand-soft text-tone-brand">{{ i18n.languageName(r.language) }}</span>
-                    <span class="badge bg-muted">{{ r.level }}</span>
-                    <span class="badge bg-muted">{{ tx.genres[r.genre] }}</span>
-                    <span class="text-muted-foreground">{{ i18n.fmt(tx.minutes, { n: minutes(r.wordCount) }) }} · {{ i18n.fmt(tx.sentences, { n: r.sentenceCount }) }}</span>
-                  </p>
-                  @if (r.summary) {
-                    <p lang="es" class="line-clamp-3 text-muted-foreground">{{ r.summary }}</p>
-                  }
-                  <a class="btn btn-outline btn-sm mt-auto self-start" [routerLink]="['/lectura', r.id]"><aula-icon name="book-open" /> {{ tx.read }}</a>
+                <!-- [Tarjeta teñida · 2026-11-18]: MISMO diseño que Exámenes, Cursos y Recursos (tint-card) → cabecera con el color del nivel, icono y título -->
+                <article class="tint-card" aulaLevelCard [aulaLevel]="r.level">
+                  <!-- [Diseño 38 · 2026-11-22]: portada (icono grande + chips encima) · nivel, idioma y título en el cuerpo · botón a todo el ancho -->
+                  <div class="tint-card-head">
+                    <p class="tint-card-chips"><span class="tint-chip">{{ tx.genres[r.genre] }}</span><span class="tint-chip font-mono">{{ r.language.toUpperCase() }}</span></p>
+                    <span class="tint-card-icon" aria-hidden="true"><aula-icon name="book-open" [size]="32" /></span>
+                  </div>
+                  <div class="tint-card-body">
+                    <p class="flex flex-wrap items-center justify-between gap-2">
+                      <span class="tint-card-level">{{ r.level }}</span>
+                      <span class="type-meta text-muted-foreground">{{ i18n.languageName(r.language) }}</span>
+                    </p>
+                    <h2 class="title-card line-clamp-2">
+                      <a class="hover:underline" [routerLink]="['/lectura', r.id]" [attr.lang]="r.language">{{ r.title }}</a>
+                    </h2>
+                    <p class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                      <span><aula-icon name="file-text" /> {{ i18n.fmt(tx.sentences, { n: r.sentenceCount }) }}</span>
+                      <span><aula-icon name="clock" /> {{ i18n.fmt(tx.minutes, { n: minutes(r.wordCount) }) }}</span>
+                    </p>
+                    @if (r.summary) {
+                      <p lang="es" class="line-clamp-3 text-muted-foreground">{{ r.summary }}</p>
+                    }
+                  </div>
+                  <!-- [2026-11-18 · Estructura común]: igual que la tarjeta de Exámenes → chips (tipo · nivel), título, «EN Inglés»; cuerpo con insignias y datos con icono; pie con botón primario a la derecha (sin verde) -->
+                  <div class="tint-card-foot">
+                    <a class="btn btn-primary btn-sm" [routerLink]="['/lectura', r.id]">{{ tx.read }}</a>
+                  </div>
                 </article>
               </li>
             }
           </ul>
+          <!-- [2026-11-25 · pedido del usuario]: MISMA paginación de las tablas de Gestión («Mostrar [12 ▾] de N … · Anterior · Siguiente») -->
+          <aula-pagination [page]="cards.page()" (pageChange)="cards.page.set($event)" [size]="cards.size()" (sizeChange)="cards.size.set($event)" [total]="cards.total()" [sizes]="cards.sizes" noun="lecturas registradas" [always]="true" />
         }
       }
 
@@ -94,6 +111,8 @@ export default class ReadingListPage {
   });
   protected readonly minutes = readingMinutes;
 
+  // [2026-11-25]: paginación de las tarjetas (12 por página por defecto) | `cardPager` (molécula pagination)
+  protected readonly cards = cardPager(() => this.shown());
   constructor() {
     // `effect` (Angular Signals): cualquier filtro que cambie recarga la lista
     effect(() => void this.reading.loadList({ language: this.language(), level: this.level() || undefined, genre: this.genre() || undefined }));

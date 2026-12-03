@@ -289,3 +289,196 @@
   .landing-root .footer { padding: 40px 0 20px; }
   .landing-root .footer-grid { gap: 28px; }
 }
+
+/* ───────────── [Tarjetas de idiomas · 2026-11-19]: diseño docs/aula_de_idiomas…landing_page con los colores actuales de la landing ─────────────
+   Bandera y botón se conservan (.icon + .btn-primary); cambia el cuerpo: pastilla de niveles, texto, carrusel de cursos reales y pie con conteo
+   [Patrón]: Design Tokens (--primary, --surface, --bg-alt…) → funciona con los 6 temas | [Principio]: DRY + OCP (clases nuevas, nada existente cambia) */
+.landing-root .lang-section { background: var(--bg-alt); }
+.landing-root .lang-head { margin-bottom: 40px; max-width: 760px; }
+.landing-root .lang-head h2 { font-size: var(--fs-h2); line-height: var(--lh-heading); margin: 8px 0; font-weight: var(--fw-heading); }
+.landing-root .lang-head p { color: var(--text-muted); }
+/* `grid auto-fill` (CSS Grid): 1 → 4 columnas según el ancho, sin media queries */
+.landing-root .lang-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 20px; }
+.landing-root .lang-card {
+  height: 100%; display: flex; flex-direction: column; gap: 12px; padding: 22px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm);
+  transition: var(--transition); min-width: 0;
+}
+.landing-root .lang-card:hover { box-shadow: var(--shadow-lg); border-color: var(--primary-light); }
+.landing-root .lang-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.landing-root .lang-card .icon { width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; background: var(--bg-alt); }
+.landing-root .lang-pill {
+  display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px;
+  background: color-mix(in srgb, var(--primary) 12%, transparent); color: var(--primary-dark);
+  font-size: var(--fs-meta); font-weight: var(--fw-label);
+}
+.landing-root .lang-pill .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--primary); }
+.landing-root .lang-card h3 { font-size: var(--fs-h3); line-height: var(--lh-heading); font-weight: var(--fw-heading); margin: 0; }
+.landing-root .lang-card h3 a { color: var(--text); }
+.landing-root .lang-card:hover h3 a { color: var(--primary-dark); }
+.landing-root .lang-text { color: var(--text-muted); font-size: var(--fs-body); margin: 0; }
+.landing-root .lang-card-foot { margin-top: auto; padding-top: 12px; border-top: 1px solid var(--border); display: flex; flex-direction: column; gap: 10px; }
+.landing-root .lang-count { font-size: var(--fs-meta); color: var(--text-muted); font-weight: var(--fw-label); }
+
+
+/* ───────────── [Niveles MCER · 2026-11-19]: tarjetas por nivel (diseño docs/…landing_page) teñidas con el color MCER de levelTint (--lvl) ─────────────
+   `color-mix` (CSS Color 5): fondo = 8 % del color del nivel sobre la superficie del tema → legible en claro y oscuro | el nivel va también en texto */
+.landing-root .lvl-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 16px; }
+.landing-root .lvl-card {
+  display: flex; flex-direction: column; gap: 6px; padding: 18px; min-width: 0;
+  background: color-mix(in srgb, var(--lvl, var(--primary)) 8%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--lvl, var(--primary)) 30%, var(--border));
+  border-top: 4px solid var(--lvl, var(--primary)); border-radius: var(--radius-lg); transition: var(--transition);
+}
+.landing-root .lvl-card:hover { box-shadow: var(--shadow-lg); transform: translateY(-2px); }
+.landing-root .lvl-tag {
+  align-self: flex-start; padding: 2px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase;
+  background: color-mix(in srgb, var(--lvl, var(--primary)) 18%, var(--surface)); color: var(--text);
+}
+.landing-root .lvl-card h3 { font-size: var(--fs-h3); line-height: var(--lh-heading); font-weight: var(--fw-heading); margin: 2px 0 0; }
+.landing-root .lvl-can { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; color: var(--text-muted); margin: 0; }
+.landing-root .lvl-desc { font-size: var(--fs-meta); color: var(--text-muted); margin: 0; flex: 1; }
+.landing-root .lvl-foot { display: flex; flex-direction: column; gap: 2px; margin: 6px 0 0; padding-top: 8px; border-top: 1px dashed color-mix(in srgb, var(--lvl, var(--primary)) 35%, var(--border)); font-family: var(--ff-mono, ui-monospace, monospace); font-size: 11px; color: var(--text-muted); }
+.landing-root .lvl-foot b { color: var(--text); font-weight: 700; }
+
+/* ───────────── [Privacidad · 2026-11-19]: caja con cita destacada y 3 puntos con icono ───────────── */
+.landing-root .privacy-section { background: var(--bg-alt); }
+.landing-root .privacy-box { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: clamp(20px, 4vw, 40px); box-shadow: var(--shadow-sm); }
+.landing-root .privacy-eyebrow { display: inline-flex; align-items: center; gap: 6px; }
+.landing-root .privacy-box h2 { font-size: var(--fs-h2); line-height: var(--lh-heading); font-weight: var(--fw-heading); margin: 10px 0 16px; max-width: 760px; }
+.landing-root .privacy-quote { margin: 0 0 28px; padding: 16px 20px; border-left: 4px solid var(--primary); border-radius: 0 var(--radius) var(--radius) 0; background: color-mix(in srgb, var(--primary) 7%, var(--surface)); font-size: var(--fs-lead); font-style: italic; color: var(--text); }
+.landing-root .privacy-points { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 20px; }
+.landing-root .privacy-points li { display: flex; gap: 14px; align-items: flex-start; }
+.landing-root .privacy-icon { flex-shrink: 0; width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; background: color-mix(in srgb, var(--primary) 12%, var(--surface)); color: var(--primary-dark); }
+.landing-root .privacy-points h3 { font-size: var(--fs-body); font-weight: 700; margin: 0 0 4px; }
+.landing-root .privacy-points p { font-size: var(--fs-meta); color: var(--text-muted); margin: 0; }
+
+/* ───────────── [Planes · 2026-11-19]: tarjetas con precio grande, lista con ✓ y el plan de pago destacado ───────────── */
+.landing-root .plan-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 24px; align-items: stretch; }
+.landing-root .plan-card { position: relative; display: flex; flex-direction: column; gap: 12px; padding: 28px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); }
+.landing-root .plan-featured { border: 2px solid var(--primary); box-shadow: var(--shadow-lg); }
+.landing-root .plan-ribbon { position: absolute; top: -13px; left: 50%; transform: translateX(-50%); padding: 4px 14px; border-radius: 999px; background: var(--btn); color: #fff; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; white-space: nowrap; }
+.landing-root .plan-tag { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; color: var(--primary-dark); }
+.landing-root .plan-name { font-size: var(--fs-h3); line-height: var(--lh-heading); font-weight: var(--fw-heading); margin: -6px 0 0; }
+.landing-root .plan-sub { margin: -8px 0 0; font-size: 12px; color: var(--text-muted); }
+.landing-root .plan-items li.plan-off { color: var(--text-muted); text-decoration: line-through; }
+.landing-root .plan-items li.plan-off svg { color: var(--text-muted); }
+.landing-root .plan-price { margin: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+.landing-root .plan-price b { font-size: clamp(28px, 4vw, 36px); line-height: 1.1; font-weight: 800; color: var(--text); }
+.landing-root .plan-price span { font-size: var(--fs-meta); color: var(--text-muted); }
+.landing-root .plan-text { margin: 0; color: var(--text-muted); font-size: var(--fs-meta); }
+.landing-root .plan-items { list-style: none; margin: 4px 0 8px; padding: 0; display: flex; flex-direction: column; gap: 10px; flex: 1; }
+.landing-root .plan-items li { display: flex; gap: 8px; align-items: flex-start; font-size: var(--fs-meta); }
+.landing-root .plan-items svg { flex-shrink: 0; color: var(--primary); margin-top: 1px; }
+.landing-root .plan-note { margin: 28px 0 0; display: flex; gap: 10px; align-items: center; justify-content: center; padding: 12px 16px; border-radius: var(--radius); background: var(--surface); border: 1px solid var(--border); font-size: var(--fs-meta); color: var(--text-muted); text-align: left; }
+.landing-root .plan-note svg { flex-shrink: 0; color: var(--primary); }
+
+/* ───────────── [FAQ · 2026-11-19]: acordeón en tarjetas con chevron ───────────── */
+.landing-root .faq-list { margin: 0; display: flex; flex-direction: column; gap: 12px; }
+.landing-root .faq-item { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); transition: var(--transition); }
+.landing-root .faq-item[open] { border-color: var(--primary-light); box-shadow: var(--shadow); }
+.landing-root .faq-item summary { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 20px; cursor: pointer; list-style: none; font-weight: 600; }
+.landing-root .faq-item summary::-webkit-details-marker { display: none; }
+.landing-root .faq-item summary:focus-visible { outline: 3px solid var(--btn); outline-offset: 2px; border-radius: var(--radius); }
+.landing-root .faq-item > p { margin: 0; padding: 0 20px 16px; color: var(--text-muted); }
+
+/* ── [2026-11-20 · Diseño docs/aula_de_idiomas…landing_page] ─────────────────────────────────────────────
+   Pasos (4 tarjetas con icono + «01»), tarjetas de idioma con color propio, buscador de cursos
+   [Patrón]: Design Tokens (--surface, --border, --primary…) + color-mix → funciona con los 6 temas | [Principio]: OCP (clases nuevas) */
+.landing-root .step-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 24px; }
+.landing-root .step-card { --step: var(--primary); display: flex; flex-direction: column; gap: 8px; padding: 24px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow-sm); transition: var(--transition); }
+.landing-root .step-card:hover { box-shadow: var(--shadow-lg); }
+.landing-root .step-card[data-step="1"] { --step: #6b38d4; }
+.landing-root .step-card[data-step="2"] { --step: #0d79c2; }
+.landing-root .step-card[data-step="3"] { --step: #c2410c; }
+.landing-root .step-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.landing-root .step-icon { width: 48px; height: 48px; border-radius: 14px; display: grid; place-items: center; color: var(--step); background: color-mix(in srgb, var(--step) 14%, var(--surface)); }
+.landing-root .step-num { font-size: 2rem; line-height: 1; font-weight: 800; color: color-mix(in srgb, var(--step) 18%, var(--surface)); user-select: none; }
+.landing-root .step-card h3 { font-size: var(--fs-h3); line-height: var(--lh-heading); font-weight: var(--fw-heading); margin: 0; }
+.landing-root .step-card p { color: var(--text-muted); font-size: var(--fs-body); margin: 0; }
+
+/* Tarjeta de idioma: color propio por idioma (pastilla, barra, hover del título) · la bandera y el botón no cambian */
+.landing-root .lang-card { --lang: var(--primary); }
+.landing-root .lang-card[data-lang="EN"] { --lang: #059669; }
+.landing-root .lang-card[data-lang="FR"] { --lang: #db2777; }
+.landing-root .lang-card[data-lang="DE"] { --lang: #7c3aed; }
+.landing-root .lang-card[data-lang="ES"] { --lang: #d97706; }
+.landing-root .lang-card[data-lang="PT"] { --lang: #0284c7; }
+.landing-root .lang-card[data-lang="ZH"] { --lang: #dc2626; }
+.landing-root .lang-card[data-lang="RU"] { --lang: #2563eb; }
+.landing-root .lang-card .lang-pill { color: color-mix(in srgb, var(--lang) 80%, var(--text)); background: color-mix(in srgb, var(--lang) 14%, var(--surface)); border-color: transparent; }
+.landing-root .lang-card .lang-pill .dot { background: var(--lang); }
+.landing-root .lang-card:hover h3 a { color: var(--lang); }
+.landing-root .lang-search { max-width: 480px; margin: -24px auto 32px; }
+.landing-root .lang-total { display: inline-block; margin-top: 14px; padding: 6px 16px; border-radius: 999px; background: var(--surface); box-shadow: var(--shadow-sm); font-size: var(--fs-meta); font-weight: 600; color: var(--text); }
+.landing-root .lang-stat { display: flex; justify-content: space-between; gap: 8px; margin: 0; font-size: var(--fs-meta); color: var(--text-muted); }
+.landing-root .lang-stat b { color: var(--text); }
+.landing-root .lang-bar { display: block; height: 6px; border-radius: 999px; background: var(--bg-alt); overflow: hidden; }
+.landing-root .lang-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--lang); }
+
+
+
+/* ══ [Plantilla fiel · 2026-11-20 · docs/aula_de_idiomas…landing_page/code.html] ══════════════════════════════════════════
+   Lo que define la plantilla: tarjetas SIN borde (superficie + sombra suave), fondos de sección alternos (claro / --bg-alt),
+   ritmo vertical más corto, niveles con fondo teñido, privacidad en caja grande, plan PRO elevado, FAQ en tarjetas y pie claro.
+   Colores = los tokens actuales de la landing (--primary, --lvl de levelTint…) · títulos de sección: centrados y del mismo tamaño (.section-head)
+   [Patrón]: Design Tokens + cascada (este bloque va al final y gana) | [Principio]: OCP (no se reescriben las reglas anteriores) */
+.landing-root .section { padding: 72px 0; }
+@media (max-width: 768px) { .landing-root .section { padding: 48px 0; } }
+.landing-root .section-head { margin-bottom: 48px; }
+/* Fondos alternos: cómo funciona (claro) → idiomas (alterno) → niveles (claro) → privacidad (alterno) → planes (claro) → FAQ (alterno) */
+.landing-root #como-funciona, .landing-root #niveles, .landing-root #planes { background: var(--bg); }
+.landing-root .lang-section, .landing-root .privacy-section, .landing-root .faq-section { background: var(--bg-alt); }
+
+/* Tarjetas sin borde, con sombra suave (pasos, idiomas, planes, FAQ) */
+.landing-root :is(.step-card, .lang-card, .plan-card, .faq-item) { border: 0; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08); border-radius: 14px; }
+.landing-root :is(.step-card, .lang-card):hover { box-shadow: 0 10px 28px rgba(15, 23, 42, 0.12); }
+.landing-root .lang-card { padding: 24px; }
+.landing-root .lang-card h3 { font-size: 1.25rem; }
+.landing-root .lang-card-foot { border-top-color: color-mix(in srgb, var(--border) 60%, transparent); padding-top: 16px; }
+
+/* Niveles MCER: fondo teñido del nivel, sin borde; píldora con punto; título en el tono oscuro del nivel; pie monoespaciado */
+.landing-root .lvl-grid { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 20px; }
+.landing-root .lvl-card { border: 0; border-radius: 14px; padding: 16px; background: color-mix(in srgb, var(--lvl, var(--primary)) 9%, var(--surface)); box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06); }
+.landing-root .lvl-tag { display: inline-flex; align-items: center; gap: 6px; text-transform: none; letter-spacing: 0; font-size: 12px; color: color-mix(in srgb, var(--lvl-deep, var(--primary-dark)) 85%, var(--text)); background: color-mix(in srgb, var(--lvl, var(--primary)) 20%, var(--surface)); }
+.landing-root .lvl-tag .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--lvl, var(--primary)); }
+.landing-root .lvl-card h3 { color: color-mix(in srgb, var(--lvl-deep, var(--primary-dark)) 75%, var(--text)); font-size: 1.125rem; }
+.landing-root .lvl-can { color: color-mix(in srgb, var(--lvl-deep, var(--primary-dark)) 70%, var(--text-muted)); }
+.landing-root .lvl-desc { color: color-mix(in srgb, var(--lvl-deep, var(--primary-dark)) 35%, var(--text)); font-size: 12.5px; line-height: 1.5; }
+.landing-root .lvl-foot { border-top: 1px solid color-mix(in srgb, var(--lvl, var(--primary)) 30%, transparent); color: color-mix(in srgb, var(--lvl-deep, var(--primary-dark)) 70%, var(--text-muted)); }
+
+/* Privacidad: caja grande con sombra y brillo decorativo; cita en recuadro con sombra interior; 3 tarjetas con icono de color */
+.landing-root .privacy-box { position: relative; overflow: hidden; border: 0; border-radius: 22px; box-shadow: 0 20px 40px -12px rgba(15, 23, 42, 0.18); padding: clamp(24px, 4vw, 48px); }
+.landing-root .privacy-glow { position: absolute; right: -80px; bottom: -80px; width: 384px; height: 384px; border-radius: 50%; background: color-mix(in srgb, var(--primary) 8%, transparent); filter: blur(48px); pointer-events: none; }
+.landing-root .privacy-box > :not(.privacy-glow) { position: relative; }
+.landing-root .privacy-eyebrow { color: var(--primary-dark); }
+.landing-root .privacy-quote { border-left: 0; border-radius: 14px; background: var(--bg-alt); box-shadow: inset 0 2px 4px rgba(15, 23, 42, 0.06); padding: 24px; font-style: normal; max-width: 900px; }
+.landing-root .privacy-points { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+.landing-root .privacy-points li { flex-direction: column; gap: 8px; padding: 16px; background: var(--surface); border-radius: 14px; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08); }
+.landing-root .privacy-icon { width: 40px; height: 40px; border-radius: 10px; background: var(--bg-alt); }
+.landing-root .privacy-points li[data-i="1"] .privacy-icon { color: #047857; }
+.landing-root .privacy-points li[data-i="2"] .privacy-icon { color: #b45309; }
+.landing-root .privacy-points h3 { font-size: 1.125rem; }
+
+/* Planes: tarjetas sin borde; PRO con contorno de marca, sombra grande y elevado; etiqueta y ✓ con el color de cada plan */
+.landing-root .plan-grid { gap: 24px; align-items: stretch; }
+.landing-root .plan-card { padding: 32px; }
+.landing-root .plan-featured { outline: 2px solid var(--primary); box-shadow: 0 24px 48px -12px rgba(99, 102, 241, 0.3); }
+@media (min-width: 1024px) { .landing-root .plan-featured { transform: translateY(-8px); } }
+.landing-root .plan-tag { color: var(--text-muted); }
+.landing-root .plan-card[data-plan="pro"] .plan-tag, .landing-root .plan-card[data-plan="pro"] .plan-price b { color: var(--primary-dark); }
+.landing-root .plan-card[data-plan="school"] .plan-tag { color: #0d79c2; }
+.landing-root .plan-card[data-plan="free"] .plan-items li:not(.plan-off) svg { color: #059669; }
+.landing-root .plan-card[data-plan="school"] .plan-items svg { color: #0d79c2; }
+.landing-root .plan-items li.plan-off { text-decoration: none; }
+.landing-root .plan-note { border: 0; background: var(--bg-alt); box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06); padding: 16px 20px; color: var(--text); }
+.landing-root .plan-note svg { width: 28px; height: 28px; }
+
+/* FAQ: tarjetas sin borde; pregunta grande; chevron dentro de un círculo que se tiñe al pasar; respuesta con separador */
+.landing-root .faq-item[open] { border: 0; box-shadow: 0 4px 14px rgba(15, 23, 42, 0.1); }
+.landing-root .faq-item summary { padding: 20px 24px; font-size: 1.0625rem; }
+.landing-root .faq-item summary:hover > span:first-child { color: var(--primary-dark); }
+.landing-root .faq-chev { flex-shrink: 0; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--bg-alt); color: var(--text-muted); transition: var(--transition); }
+.landing-root .faq-item summary:hover .faq-chev { background: color-mix(in srgb, var(--primary) 14%, var(--surface)); color: var(--primary-dark); }
+.landing-root .faq-item > p { margin: 0 24px; padding: 12px 0 20px; border-top: 1px solid color-mix(in srgb, var(--border) 60%, transparent); }
+

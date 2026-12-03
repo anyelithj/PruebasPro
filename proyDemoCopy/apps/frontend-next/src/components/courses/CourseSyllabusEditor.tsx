@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { ArrowDown, ArrowUp, BookOpen, ChevronDown, CornerDownRight, Eye, FileUp, ListPlus, PenLine, Plus, Sparkles, Trash2 } from "lucide-react";
 import { Markdown } from "@/components/shared/Markdown";
 import { TextImport, type ImportedText } from "@/components/shared/TextImport";
+import { useBusy } from "@/components/shared/BusyOverlay"; // [2026-11-30]: spinner centrado «Cargando…» + avance de la IA
 import { appendBlock, joinSubtopics, removeBlock, serializeSyllabus, splitSubtopics, toSubtopicBlock, toSubtopicBody, toTopics, type SyllabusPart, type SyllabusTopic } from "@/lib/syllabus";
 // [2026-11-03 · Tema → Subtemas]: en pantalla «## » = TEMA (p. ej. «Inglés A2 · Elemental») y «### » = SUBTEMA («Pasado simple: was / were») · el formato guardado NO cambia
 // Cada tema se despliega en sus subtemas y CADA subtema tiene «Añadir contenido» (Escribir · Archivo o enlace · IA) con la misma estructura (toSubtopicBody)
@@ -39,7 +40,8 @@ const focusById = (id: string, select = false) =>
   });
 
 export function CourseSyllabusEditor({ name, topics, onChange, language, getLevel, showImport = true }: Props) {
-  const [busy, setBusy] = useState<string | null>(null); // [2026-11-03]: «i» (tema) o «i.j» (subtema) que la IA está explicando
+  const [busy, setBusy] = useState<string | null>(null);
+  useBusy(busy !== null, busy ? `Generando el ${busy.includes(".") ? "subtema" : "tema"} ${busy.split(".").map((n) => Number(n) + 1).join(".")}…` : undefined); // [2026-11-30] // [2026-11-03]: «i» (tema) o «i.j» (subtema) que la IA está explicando
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState<number | null>(null);
   const [newTitle, setNewTitle] = useState("");

@@ -30,6 +30,8 @@ class FakeLLMClient:
         temperature: float = 0.7,
         system: str | None = None,
         strict: bool = False,  # [2026-10-27]: mismo contrato que LLMClient (el Agente Guía lo pide)
+        model: str | None = None,  # [Paso 4b]: modelo de la ruta del ModelRouter
+        json_mode: bool = False,
     ) -> str:
         # [Registro de llamada]: permite verificar prompt/parametros en los tests
         self.calls.append(
@@ -38,6 +40,8 @@ class FakeLLMClient:
                 "max_tokens": max_tokens,
                 "temperature": temperature,
                 "system": system,
+                "model": model,
+                "strict": strict,
             }
         )
         return self._reply

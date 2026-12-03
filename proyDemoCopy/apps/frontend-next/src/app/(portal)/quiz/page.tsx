@@ -1,4 +1,7 @@
-import { Library, Lock, NotebookPen, Timer, Award } from "lucide-react";
+import { Library, Lock, NotebookPen, Timer, Award, GraduationCap, Medal } from "lucide-react";
+import { CARD_SIZES, Pagination, paginateCards } from "@/components/shared/Pagination"; // [2026-11-25]: paginador común
+import type { ReactNode } from "react";
+import { TintCard } from "@/components/shared/TintCard"; // [2026-11-22 · diseño 38]: tarjeta común de catálogo
 import { RememberReturn } from "@/components/shared/RememberReturn"; // [2026-10-23 · 4.º pase]: el «Volver» de los formularios regresa a esta pestaña/filtros
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -6,6 +9,8 @@ import { listQuizzes, getMySessionsHistory, getExamCatalog } from "@/lib/quiz-ap
 import type { ExamCatalogItem } from "@/types/quiz";
 import { LANGUAGES, LEVEL_OPTIONS, languageLabel, isLanguage } from "@/lib/languages";
 import { totalMinutes } from "@/components/portal/quiz-format";
+import { FilterPanel } from "@/components/admin/FilterPanel"; // [2026-11-26]: MISMO panel de filtros que Cursos, Recursos y Actividades
+import { LanguageChips } from "@/components/shared/LanguageChips"; // [2026-11-26 · pedido del usuario]: idiomas como pills (Todos · EN Inglés · FR Francés…)
 
 export const metadata: Metadata = {
   title: "Exámenes",
@@ -21,17 +26,14 @@ interface SearchParams {
   language?: string;
   level?: string;
   kind?: string; // final | nivel | practica (vacío = todos)
+  size?: string; // [2026-11-25]: tarjetas por página (CARD_SIZES)
 }
 
 // [KINDS · 2026-11-09]: el mismo texto sirve de opción del filtro y de etiqueta de la tarjeta
 const KINDS = { final: "Final de curso", nivel: "Examen Nivel", practica: "Práctica" } as const;
 type Kind = keyof typeof KINDS;
-const KIND_STYLE: Record<Kind, string> = {
-  final: "bg-tone-brand-soft text-tone-brand",
-  nivel: "bg-tone-info-soft text-tone-info",
-  practica: "bg-muted text-muted-foreground",
-};
-const PER_PAGE = 12;
+// [KIND_ICON · 2026-11-18]: icono de cada clase de examen en la cabecera teñida | `Record<Kind, ReactNode>` (TS): uno por clase, sin olvidar ninguno | [Patrón]: Lookup Table (elementos JSX constantes)
+const KIND_ICON: Record<Kind, ReactNode> = { final: <GraduationCap className="size-6" />, nivel: <Medal className="size-6" />, practica: <NotebookPen className="size-6" /> };
 
 // [ExamItem · 2026-11-09]: forma común de las tres clases de examen → una sola tarjeta para todas
 interface ExamItem {
@@ -65,7 +67,7 @@ const fromCatalog = (e: ExamCatalogItem): ExamItem => ({
   progress: e.enrolled ? e.progress : null,
   status: e.passed ? "✓ Aprobado" : undefined,
   href: e.locked ? `/courses/${e.courseId}` : `/quiz/examen/curso/${e.courseId}`,
-  cta: e.locked ? "Ir al curso" : e.passed ? "Ver resultado" : "Presentar examen",
+  cta: e.locked ? "Ir al curso" : e.passed ? "Ver resultado" : "Iniciar examen", // [2026-11-18]: mismo texto en los tres tipos
 });
 
 export default async function QuizListPage(props: { searchParams: Promise<SearchParams> }) {
@@ -101,8 +103,8 @@ export default async function QuizListPage(props: { searchParams: Promise<Search
         certificate: true,
         locked: false,
         status: e?.passed ? "✓ Aprobado" : undefined,
-        href: `/quiz/examen/nivel?language=${l.value}&level=${lv.value}`,
-        cta: e?.passed ? "Ver resultado" : "Presentar examen",
+        href: `/evaluacion?language=${l.value}&level=${lv.value}`, // [2026-11-26 · RF-154]: convocatoria única con las 4 destrezas (Angular /evaluacion)
+        cta: e?.passed ? "Ver resultado" : "Iniciar examen", // [2026-11-18]: «Presentar examen» → «Iniciar examen»
       };
     }),
   );
@@ -118,7 +120,7 @@ export default async function QuizListPage(props: { searchParams: Promise<Search
     locked: false,
     status: best[p.id] !== undefined ? `Completado · ${best[p.id]} %` : undefined,
     href: `/quiz/${p.id}/play`, // [Fix 2026-11-11]: practicar = presentar el examen; /quiz/:id es la vista de Gestión (borrador · editar · publicar)
-    cta: best[p.id] !== undefined ? "Repetir" : "Iniciar examen",
+    cta: "Iniciar examen", // [2026-11-18]: siempre «Iniciar examen» (el «Completado · n %» ya lo dice la insignia)
   }));
 
   const needle = q.toLowerCase();
@@ -129,10 +131,10 @@ export default async function QuizListPage(props: { searchParams: Promise<Search
       (!level || i.level === level) &&
       (!needle || i.title.toLowerCase().includes(needle)),
   );
-  const pages = Math.max(1, Math.ceil(items.length / PER_PAGE));
-  const page = Math.min(pages, Math.max(1, parseInt(sp.page ?? "1", 10) || 1));
-  const shown = items.slice((page - 1) * PER_PAGE, page * PER_PAGE);
-  const pageHref = (p: number) => ({ pathname: "/quiz", query: Object.fromEntries(Object.entries({ ...sp, page: String(p) }).filter(([, v]) => v)) as Record<string, string> });
+  // [2026-11-25]: 12/24/48 tarjetas por página (paginateCards, ?size=) → mismo paginador de Gestión
+  const pg = paginateCards(items, sp.page, sp.size);
+  const { page, pages } = pg;
+  const shown = pg.rows;
 
   return (
     <div className="w-full space-y-5 py-4">
@@ -144,38 +146,29 @@ export default async function QuizListPage(props: { searchParams: Promise<Search
         </p>
       </header>
 
-      {/* [Filtros · 2026-11-09]: formulario GET nativo → la URL guarda la búsqueda y funciona sin JS */}
-      <form key={`${q}|${kind}|${language}|${level}`} method="get" action="/quiz" role="search" className="surface grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1fr_auto] lg:items-end">
-        <label className="text-sm font-semibold">
-          Buscar
-          <input type="search" name="q" defaultValue={q} placeholder="Título del examen o del curso" className="control mt-1 block w-full" />
-        </label>
-        <label className="text-sm font-semibold">
-          Tipo
-          <select name="kind" defaultValue={kind} className="control mt-1 block w-full">
-            <option value="">Todos</option>
-            {(Object.keys(KINDS) as Kind[]).map((k) => <option key={k} value={k}>{KINDS[k]}</option>)}
-          </select>
-        </label>
-        <label className="text-sm font-semibold">
-          Idioma
-          <select name="language" defaultValue={language} className="control mt-1 block w-full">
-            <option value="">Todos</option>
-            {LANGUAGES.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}
-          </select>
-        </label>
-        <label className="text-sm font-semibold">
-          Nivel
-          <select name="level" defaultValue={level} className="control mt-1 block w-full">
-            <option value="">Todos</option>
-            {LEVEL_OPTIONS.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}
-          </select>
-        </label>
-        <div className="flex gap-2">
-          <button type="submit" className="btn btn-primary">Filtrar</button>
-          {(q || kind || language || level) && <a href="/quiz" className="btn btn-ghost">Limpiar</a>}
-        </div>
-      </form>
+      {/* [2026-11-26 · pedido del usuario «¿para qué la sección Evaluación de destrezas?»]: sin enlace aparte → las tarjetas «Examen Nivel» abren la convocatoria de las 4 destrezas */}
+
+      {/* [Filtros · 2026-11-26 · pedido del usuario]: FilterPanel común (Buscar · Tipo · Nivel · Filtrar/Limpiar) + idiomas como pills a todo el ancho
+          · `hidden.language`: el idioma lo eligen las pills (enlaces que conservan el resto de filtros) | formulario GET → la URL guarda los filtros y funciona sin JS */}
+      <FilterPanel
+        label="Filtros de exámenes"
+        clearHref="/quiz"
+        hidden={{ language: language || undefined, size: sp.size }}
+        search={{ name: "q", value: q, placeholder: "Título del examen o del curso" }}
+        selects={[
+          { name: "kind", label: "Tipo", value: kind, all: "Todos", options: (Object.keys(KINDS) as Kind[]).map((k) => ({ value: k, label: KINDS[k] })) },
+          { name: "level", label: "Nivel", value: level, all: "Todos", options: LEVEL_OPTIONS.map((l) => ({ value: l.value, label: l.label })) },
+        ]}
+        chips={
+          <LanguageChips
+            fill
+            active={language || undefined}
+            hrefFor={(l) => ({ pathname: "/quiz", query: Object.fromEntries(Object.entries({ q, kind, level, language: l, size: sp.size }).filter(([, v]) => v)) as Record<string, string> })}
+            allLabel="Todos"
+            label="Idioma"
+          />
+        }
+      />
 
       {shown.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-border bg-card p-10 text-center space-y-3">
@@ -186,50 +179,44 @@ export default async function QuizListPage(props: { searchParams: Promise<Search
       ) : (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {shown.map((i) => (
-            <article key={i.key} className={`flex flex-col gap-3 rounded-2xl border border-border bg-card p-5 transition-all hover:border-primary/40 hover:shadow-lg ${i.locked ? "opacity-80" : ""}`}>
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className={`badge ${KIND_STYLE[i.kind]}`}>{KINDS[i.kind]}</span>
-                {i.certificate && <span className="badge bg-tone-success-soft text-tone-success"><Award aria-hidden className="inline size-3.5" /> Certificado</span>}
-                {i.level && <span className="badge bg-muted">{i.level}</span>}
-                {i.locked ? (
-                  <span className="badge ml-auto bg-muted text-muted-foreground"><Lock aria-hidden className="inline size-3.5" /> Bloqueado</span>
-                ) : i.status ? (
-                  <span className="badge ml-auto bg-tone-success-soft text-tone-success">{i.status}</span>
-                ) : null}
-              </div>
-              <h3 className="title-card">{i.title}</h3>
-              <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                {i.language && <span><span className="font-mono font-bold">{i.language.toUpperCase()}</span> {languageLabel(i.language)}</span>}
-                <span><NotebookPen aria-hidden className="inline size-4 align-[-0.125em]" /> {i.questions} preguntas</span>
-                {i.minutes > 0 && <span><Timer aria-hidden className="inline size-4 align-[-0.125em]" /> {i.minutes} min</span>}
-              </p>
-              {i.locked && (
-                <>
-                  <p className="text-sm">{i.lockText}</p>
-                  {i.progress != null && (
-                    <div className="h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={i.progress} aria-valuemin={0} aria-valuemax={100} aria-label="Avance del curso">
-                      <div className="h-full bg-primary" style={{ width: `${i.progress}%` }} />
-                    </div>
-                  )}
-                </>
-              )}
-              <div className="mt-auto flex justify-end border-t border-border pt-3">
-                <Link href={i.href} className="btn btn-primary btn-sm">{i.cta} →</Link>
-              </div>
-            </article>
+            // [Tarjeta teñida · 2026-11-18]: diseño ÚNICO de catálogo (tint-card, globals.css) → cabecera-diploma con el color del nivel (como Certificados), icono del tipo, cuerpo con datos y pie con la acción
+            // [Diseño 38 · 2026-11-22]: <TintCard> común → portada con el icono del tipo y chips encima; nivel, idioma y título en el cuerpo; botón a todo el ancho
+            <TintCard
+              key={i.key}
+              className={i.locked ? "opacity-80" : ""}
+              level={i.level}
+              language={i.language}
+              icon={KIND_ICON[i.kind]}
+              chips={[KINDS[i.kind], i.locked ? <><Lock aria-hidden className="size-3" /> Bloqueado</> : null]}
+              title={i.title}
+              foot={<Link href={i.href} className="btn btn-primary btn-sm">{i.cta}</Link>}
+            >
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {/* [2026-11-18]: insignias en el tono de marca (sin verde) → mismo aspecto que Recursos y Actividades */}
+                  {i.certificate && <span className="badge bg-tone-brand-soft text-tone-brand"><Award aria-hidden className="inline size-3.5" /> Certificado</span>}
+                  {i.status && <span className="badge bg-tone-brand-soft text-tone-brand">{i.status}</span>}
+                </div>
+                <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                  <span><NotebookPen aria-hidden className="inline size-4 align-[-0.125em]" /> {i.questions} preguntas</span>
+                  {i.minutes > 0 && <span><Timer aria-hidden className="inline size-4 align-[-0.125em]" /> {i.minutes} min</span>}
+                </p>
+                {i.locked && (
+                  <>
+                    <p className="text-sm">{i.lockText}</p>
+                    {i.progress != null && (
+                      <div className="h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={i.progress} aria-valuemin={0} aria-valuemax={100} aria-label="Avance del curso">
+                        <div className="h-full bg-[var(--lvl)]" style={{ width: `${i.progress}%` }} />
+                      </div>
+                    )}
+                  </>
+                )}
+            </TintCard>
           ))}
         </div>
       )}
 
-      {pages > 1 && (
-        <nav className="flex flex-wrap items-center justify-center gap-2" aria-label="Paginación">
-          {Array.from({ length: pages }, (_, n) => n + 1).map((p) => (
-            <Link key={p} href={pageHref(p)} aria-current={p === page ? "page" : undefined} className={p === page ? "btn btn-primary btn-sm min-w-9" : "btn btn-outline btn-sm min-w-9"}>
-              {p}
-            </Link>
-          ))}
-        </nav>
-      )}
+      {/* [Paginación · 2026-11-25 · pedido del usuario]: MISMO paginador de las tablas de Gestión («Mostrar [12 ▾] de N exámenes registrados · Anterior · Siguiente») */}
+      <Pagination page={page} pages={pages} total={pg.total} size={pg.size} pathname="/quiz" query={{ ...sp }} noun="exámenes registrados" sizes={CARD_SIZES} always />
     </div>
   );
 }

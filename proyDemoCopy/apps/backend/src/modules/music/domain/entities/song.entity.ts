@@ -18,6 +18,10 @@ export const SONG_STATUSES = [
 export type SongStatus = (typeof SONG_STATUSES)[number];
 export type SongPracticeKind = 'gap_fill' | 'order_lines' | 'mark_words';
 
+// [SONG_GENRES · 2026-11-26]: géneros musicales (SSOT de la columna, el DTO y los filtros) | `as const` (TS): tupla literal
+export const SONG_GENRES = ['pop', 'rock', 'ballad', 'folk', 'jazz', 'blues', 'reggae', 'latin', 'hiphop', 'electronic', 'classical', 'children', 'country', 'soul', 'other'] as const;
+export type SongGenre = (typeof SONG_GENRES)[number];
+
 @Entity({ name: 'songs' })
 @Index(['language', 'level', 'status'])
 export class Song {
@@ -41,7 +45,11 @@ export class Song {
   language!: string;
 
   @Column({ type: 'varchar', length: 2, nullable: true })
-  level!: string | null; // A1–C2 · [2026-11-16 · RF-148]: null = aún sin letra → se estima al cargarla (LevelClassifier)
+  level!: string | null;
+
+  // [genre · 2026-11-26 · pedido del usuario «filtrar canciones por género de música»]: género de la lista cerrada SONG_GENRES (null = sin género)
+  @Column({ type: 'varchar', length: 20, nullable: true })
+  genre!: SongGenre | null; // A1–C2 · [2026-11-16 · RF-148]: null = aún sin letra → se estima al cargarla (LevelClassifier)
 
   @Column({ type: 'varchar', length: 10, default: 'draft' })
   status!: SongStatus;

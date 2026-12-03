@@ -17,7 +17,7 @@ export interface CatalogBook {
   downloadCount: number;
   source?: 'gutenberg' | 'wikisource'; // [2026-11-17]: sin valor = Gutenberg
   imageUrl?: string | null; // Portada (Gutenberg) o imagen de Wikidata (obra o retrato del autor)
-  genre?: BookGenre | null; // [2026-11-17]: género con el que apareció en la búsqueda (categoría de Wikisource o filtro); no se guarda en BD
+  genre?: BookGenre | null; // [2026-11-17]: género con el que apareció en la búsqueda (categoría de Wikisource o filtro); [2026-11-23]: se guarda en BD (respaldo sin red)
 }
 
 export const BOOK_LANGUAGES: readonly Language[] = Object.values(Language); // Los 7 idiomas de la plataforma

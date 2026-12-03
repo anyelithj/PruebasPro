@@ -1,4 +1,5 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
+import { PDF_PERMISSIONS } from '../../domain/pdf-permissions'; // [2026-11-24]: permisos del PDF (SSOT)
 import { Injectable } from '@nestjs/common';
 import { certificateQrSvg } from './certificate-qr'; // [pdfmake 0.2 · servidor]: PdfPrinter genera el PDF con pdfkit
 import type { TDocumentDefinitions } from 'pdfmake/interfaces';
@@ -53,6 +54,9 @@ const corner = (
   },
 ];
 
+// [SKILL_NAME · 2026-11-26]: nombre de cada destreza en el desglose del certificado de nivel | [Patrón]: Lookup Table
+const SKILL_NAME: Readonly<Record<string, string>> = { reading: 'Reading & Use of English', listening: 'Listening', writing: 'Writing', speaking: 'Speaking' };
+
 @Injectable()
 export class CertificatePdfRenderer implements CertificateRendererPort {
   async render(d: CertificateDocument): Promise<RenderedDocument> {
@@ -69,6 +73,10 @@ export class CertificatePdfRenderer implements CertificateRendererPort {
         title: `Certificado ${d.code} — ${d.template?.institution || 'Aula de Idiomas'}`,
         subject: d.courseTitle,
       }, // Metadatos (accesibilidad)
+      // [Permisos · 2026-11-24]: contraseña de propietario aleatoria (nadie la conoce → no se pueden quitar los permisos sin herramientas) + permisos de PDF_PERMISSIONS
+      // `randomBytes` (Node crypto): 16 bytes → hex | el alumno abre el PDF sin contraseña (no hay userPassword)
+      ownerPassword: randomBytes(16).toString('hex'),
+      permissions: { ...PDF_PERMISSIONS },
       pageSize: 'A4',
       pageOrientation: 'landscape',
       pageMargins: [70, TOP, 70, 50],
@@ -142,9 +150,17 @@ export class CertificatePdfRenderer implements CertificateRendererPort {
           style: 'muted',
         },
         { text: d.kind === 'level' ? d.courseTitle.replace(/^Examen de nivel · /, '') : d.courseTitle, style: 'course', color: deep },
-        ...(d.examScore != null
-          ? [{ text: `${d.kind === 'level' ? 'Examen aprobado' : 'Examen final aprobado'} con ${d.examScore} %`, style: 'muted' }]
-          : []),
+        // [2026-11-26 · RF-159]: convocatoria de 4 destrezas → desglose «Reading 196 (A) · …» + EAD global (en vez del %) | `map/join` (ES5)
+        ...(d.skills?.length
+          ? [
+              { text: d.skills.map((k) => `${SKILL_NAME[k.skill] ?? k.skill} ${k.ead}${k.grade ? ` (${k.grade})` : ''}`).join('  ·  '), style: 'muted', fontSize: 10 },
+              { text: `Escala Aula de Dominio (EAD 0–210) · global ${d.examScore ?? '—'}`, style: 'muted', fontSize: 9 },
+            ]
+          : d.examScore != null
+            ? [{ text: `${d.kind === 'level' ? 'Examen aprobado' : 'Examen final aprobado'} con ${d.examScore} %`, style: 'muted' }]
+            : []),
+        // [2026-11-26 · «Horas lectivas acreditadas»]: intensidad del curso (o de los cursos del nivel) · solo si hay dato
+        ...(d.hours ? [{ text: `Intensidad: ${d.hours} horas lectivas acreditadas`, style: 'muted', fontSize: 10 }] : []),
         {
           canvas: [
             {

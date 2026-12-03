@@ -35,6 +35,7 @@ import { saveCourseAction, type CourseFormState } from "./actions";
 import { CEFR_LEVELS } from "@/lib/constants"; // [SSOT niveles MCER]: misma lista en todo el frontend | [Principio]: DRY
 import { syllabusLevel } from "@/config/curriculum-topics"; // [2026-11-09]: nivel según los subtemas
 import type { Language } from "@/types/quiz";
+import { useBusy } from "@/components/shared/BusyOverlay"; // [2026-11-30]: spinner centrado «Cargando…» + avance de la IA
 // [CourseForm]: formulario ÚNICO de alta y edición de curso (con `initial` edita, sin él crea) | [Patrón]: Presentational + Controlled-by-server | [Principio]: SRP + DRY (un solo formulario) + KISS | [Paradigma]: Declarativo
 
 const INITIAL_STATE: CourseFormState = { status: "idle" }; // Fuera del componente: no se recrea en cada render
@@ -95,6 +96,7 @@ export function CourseForm({ initial, initialMaterials = [], instructorProfile }
   const [linkUrl, setLinkUrl] = useState("");
   const [aiTopic, setAiTopic] = useState("");
   const [aiBusy, setAiBusy] = useState(false);
+  useBusy(aiBusy, "Generando el curso…"); // [2026-11-30 · pedido del usuario]: spinner en el centro de la sección mientras la IA escribe
   const [aiMsg, setAiMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const src = t.adminCourses.source;
   // [Selector de origen · 2026-10-27]: el docente elige cómo construir el temario | por defecto «Manual» (crear subtemas/subcontenidos a mano)

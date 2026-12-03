@@ -91,3 +91,14 @@ export class PolyglotDraftBody {
   @IsOptional() @IsInt() @Min(1) @Max(15) count?: number;
   @IsOptional() @IsArray() @ArrayMinSize(2) @ArrayMaxSize(7) @IsEnum(Language, { each: true }) languages?: Language[]; // [2026-11-11]: idiomas elegidos (omitido = los siete)
 }
+
+// [PolyglotSuggestBody · 2026-11-27 · pedido del usuario «icono refrescar junto a eliminar para que la IA cambie ese ítem»]: UN concepto sugerido SIN guardarlo
+//   (el editor reemplaza la fila y se guarda con «Guardar» como cualquier cambio) | `class-validator` (NestJS): validación en la frontera de confianza
+export class PolyglotSuggestBody {
+  @IsString() @MinLength(2) @MaxLength(120) title!: string; // Tema («La ropa»)
+  @IsOptional() @IsIn(CONCEPT_KINDS) kind?: ConceptKind; // Vocabulario (word) o frase: no se mezclan
+  @IsOptional() @IsArray() @ArrayMaxSize(200) @IsString({ each: true }) @MaxLength(200, { each: true }) exclude?: string[]; // Significados ya usados → sin repetidos
+  // [2026-11-28 · pedido del usuario «ver lo generado ANTES de enviarlo al borrador, como Crear recurso»]: varios conceptos por llamada para llenar el formulario de alta
+  @IsOptional() @IsInt() @Min(1) @Max(10) count?: number;
+  @IsOptional() @IsArray() @ArrayMinSize(2) @ArrayMaxSize(7) @IsEnum(Language, { each: true }) languages?: Language[]; // Idiomas elegidos (omitido = los siete)
+}

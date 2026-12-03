@@ -31,7 +31,7 @@ export type LegacyCategory =
 
 export type Category = LanguageSkill | LegacyCategory;
 
-export type QuestionType = "multiple_choice" | "true_false" | "open_answer";
+export type QuestionType = "multiple_choice" | "true_false" | "open_answer" | "fill_blank" | "listening" | "dictation" | "speaking"; // [2026-11-27]: + destrezas
 
 // [Idioma objetivo ISO 639-1]: alineado con Language VO del backend
 export type Language = "en" | "es" | "fr" | "de" | "pt" | "zh" | "ru";
@@ -51,6 +51,7 @@ export interface QuestionPublic {
   timeLimitSeconds?: number;
   explanation?: string;
   feedback?: string;
+  audioText?: string | null; // [2026-11-27]: lo que se escucha o se dice
 }
 
 export interface QuestionWithAnswer extends QuestionPublic {
@@ -150,6 +151,7 @@ export interface CertificateDetail {
   teacherName: string | null;
   pdfSha256: string;
   sizeBytes: number;
+  hours?: number | null; // [2026-11-26]: horas lectivas acreditadas (null = sin dato)
   anchorTxHash: string | null;
   explorerUrl: string | null;
   issuedAt: string;
@@ -158,6 +160,13 @@ export interface CertificateDetail {
   revokeRequestReason: string | null;
   revokeRequestedAt: string | null;
   adminNotes: string | null; // Solo ADMIN
+  // [2026-11-24 · diseños 3.4 / 34.1]: los MISMOS datos del PDF para el diploma en HTML + horas del curso + permisos grabados en el archivo
+  kind: "course" | "level";
+  verifyUrl: string | null;
+  durationHours: number; // 0 = el curso no declara horas
+  template: { institution: string | null; signerName: string | null; signerTitle: string | null; legalText: string | null } | null;
+  pdfProtected: boolean; // ¿ESTE PDF lleva los permisos? (los emitidos antes de 2026-11-24, no)
+  pdfPermissions: { printing: string; copying: boolean; contentAccessibility: boolean; modifying: boolean; annotating: boolean; fillingForms: boolean; documentAssembly: boolean };
 }
 
 // [2026-11-09 · RF-32]: GET /quiz/exams/attempts — alumno × examen
@@ -228,6 +237,9 @@ export interface QuizListItem {
   language?: Language; // [2026-10-27]: GET /quiz ya devuelve la columna (entidad completa) → se muestra y se filtra por idioma | `?` (TS): tolera backends antiguos
   // [Estado publicación]: requerido para panel docente (toggle publicar/despublicar) | [Principio]: ISP
   isPublished: boolean;
+  kind?: QuizKind; // [2026-11-26]: GET /quiz devuelve la entidad → columna y filtro «Tipo» de Gestión
+  cefrLevel?: string | null;
+  courseId?: string | null;
 }
 
 export interface PaginatedQuizzes {
@@ -276,6 +288,7 @@ export interface LeaderboardEntry {
   totalPoints: number;
   quizzesCompleted: number;
   avgAccuracy: number;
+  avatarConfig?: import("@/lib/profile-api").AvatarConfigData | null; // [2026-11-25]: avatar guardado del alumno (ranking del docente)
 }
 
 export interface SubmitAnswerInput {
@@ -295,6 +308,7 @@ export interface CreateQuizQuestionInput {
   timeLimitSeconds?: number;
   explanation?: string;
   feedback?: string;
+  audioText?: string; // [2026-11-27]: listening/dictado/speaking
 }
 
 export interface CreateQuizInput {
@@ -353,4 +367,16 @@ export interface ScoreEntry {
   totalQuestions: number;
   accuracy: number;
   createdAt: string;
+}
+
+// [ExamStats · 2026-11-19]: métricas de Gestión → Exámenes (espejo de `toExamStats` de NestJS) | `null` = sin datos de referencia
+export interface ExamStats {
+  open: number;
+  openOral: number;
+  openWritten: number;
+  gradedToday: number;
+  deltaVsYesterday: number | null;
+  passRateToday: number | null;
+  passRateGlobal: number | null;
+  pendingOral: number;
 }

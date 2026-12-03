@@ -25,6 +25,7 @@ import { Role } from '../../users/domain/value-objects/role.vo';
 import { IssueCertificateUseCase } from '../application/use-cases/issue-certificate.use-case';
 import { RevokeCertificateUseCase } from '../application/use-cases/revoke-certificate.use-case';
 import { ManageCertificatesUseCase, type IssuedFilters } from '../application/use-cases/manage-certificates.use-case';
+import { PDF_PERMISSIONS } from '../domain/pdf-permissions'; // [2026-11-24]: permisos grabados en el diploma (SSOT)
 import {
   GetCertificatePdfUseCase,
   ListMyCertificatesUseCase,
@@ -158,7 +159,8 @@ export class CertificatesController {
   @Roles(Role.TEACHER)
   @ApiOperation({ summary: 'Detalle del certificado (ADMIN: todos · docente: sus cursos)' })
   detail(@CurrentUser() user: JwtPayload, @Param('id', ParseUUIDPipe) id: string) {
-    return this.manage.detail(actor(user), id);
+    // [2026-11-24 · «Permisos del PDF»]: + si ESE diploma lleva los permisos grabados (los anteriores a 2026-11-24 no) y cuáles (SSOT)
+    return this.manage.detail(actor(user), id).then(async (d) => ({ ...d, pdfProtected: await this.pdf.isProtected(id), pdfPermissions: PDF_PERMISSIONS }));
   }
 
   @Patch(':id')
@@ -204,9 +206,14 @@ export class CertificatesController {
   @ApiOperation({
     summary: 'Verificación pública por hash de la transacción de Sepolia',
   })
-  byTx(@Param('txHash') txHash: string) {
+  async byTx(@Param('txHash') txHash: string) {
     if (!/^0x[0-9a-fA-F]{64}$/.test(txHash)) return this.verify.byTx('0x'); // Formato inválido → 404 del caso de uso (mismo mensaje)
-    return this.verify.byTx(txHash);
+    return this.withPermissions(await this.verify.byTx(txHash));
+  }
+
+  // [withPermissions · 2026-11-25 · pedido del usuario «Permisos del PDF» en Ver diploma y verificar]: + si el diploma lleva los permisos grabados y cuáles (SSOT)
+  private async withPermissions<T extends { code: string }>(pub: T) {
+    return { ...pub, pdfProtected: await this.pdf.isProtectedByCode(pub.code), pdfPermissions: PDF_PERMISSIONS };
   }
 
   // [QR · Sprint 7.8]: SVG crudo (sin envoltorio JSON) → Angular lo pinta con <img> en tarjetas y diploma | caché 1 día (el código no cambia)
@@ -225,8 +232,8 @@ export class CertificatesController {
   @Public()
   @Get('verify/:code')
   @ApiOperation({ summary: 'Verificación pública por código (AULA-XXXX-XXXX)' })
-  byCode(@Param('code') code: string) {
-    return this.verify.byCode(CODE.test(code) ? code : 'INVALIDO');
+  async byCode(@Param('code') code: string) {
+    return this.withPermissions(await this.verify.byCode(CODE.test(code) ? code : 'INVALIDO'));
   }
 
   // `@Res()`: el PDF viaja en flujo (disco) o redirige a la URL firmada (S3/R2), igual que los reportes
@@ -237,11 +244,18 @@ export class CertificatesController {
     @Param('id', ParseUUIDPipe) id: string,
     @Headers('range') range: string | undefined,
     @Res() res: Response,
+    @Query('inline') inline?: string, // [2026-11-22 · diseño 3.4]: `?inline=1` → el navegador lo MUESTRA (visor de Gestión) en vez de descargarlo · mismos permisos
   ): Promise<void> {
     // [2026-11-09 · RF-32]: ADMIN (todos) y docente (sus cursos) también lo descargan para dar soporte; `detail` valida el alcance (403 si no)
     const staff = (user.role === Role.ADMIN || user.role === Role.TEACHER) && (await this.manage.detail(actor(user), id).then(() => true, () => false));
-    const { filename, source } = await this.pdf.execute(staff ? null : user.sub, id); // Sin alcance → solo si es SU certificado
-    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    const { filename, source } = await this.pdf.execute(staff ? null : user.sub, id, inline === '1'); // Sin alcance → solo si es SU certificado
+    res.setHeader('Content-Disposition', `${inline === '1' ? 'inline' : 'attachment'}; filename="${filename}"`);
+    // [Fix 2026-11-24 · «no carga el diploma / se descarga»]: Helmet pone una CSP (object-src 'none', sandbox…) que impide al visor PDF del navegador
+    // mostrar el archivo dentro de la página → en «inline» solo se deja frame-ancestors 'self' (sigue sin poder incrustarse en otros sitios)
+    if (inline === '1') {
+      res.removeHeader('Content-Security-Policy');
+      res.setHeader('Content-Security-Policy', "frame-ancestors 'self'");
+    }
     res.setHeader('X-Content-Type-Options', 'nosniff');
     await sendRanged(res, range, source);
   }

@@ -1,8 +1,10 @@
 import { computed, inject, Injectable, signal } from '@angular/core';
-import { firstValueFrom } from 'rxjs';
+import { firstValueFrom, from } from 'rxjs';
 import { AsyncState } from '@shared/utils/async-state';
 import { OwnLlmRepository } from '../domain/own-llm.repository.port';
 import {
+  chunkText,
+  mergeCorrections,
   segmentText,
   startReview,
   type Review,
@@ -32,15 +34,49 @@ export class OwnLlmFacade {
     return firstValueFrom(this.repo.detect(text)).catch(() => null); // Fail Soft: sin detección se sigue pudiendo corregir con «auto»
   }
 
+  // [estimateLevel · 2026-11-25 · pedido del usuario]: el selector «Nivel MCER» se ajusta solo al texto | Fail Soft: null → se conserva el nivel elegido
+  estimateLevel(text: string, language: string): Promise<string | null> {
+    return firstValueFrom(this.repo.estimateLevel(text, language)).catch(() => null);
+  }
+
   loadScope(): Promise<WritingScope | null> {
     return this.scope.run(this.repo.scope());
   }
 
+  // [progress · 2026-11-24]: trozo que se está corrigiendo (textos largos) → «Corrigiendo parte 2 de 4» | null = una sola petición
+  readonly progress = signal<{ done: number; total: number } | null>(null);
+
+  // [correct · 2026-11-24 · textos largos]: el texto se reparte en trozos de frases (`chunkText`) y se corrigen UNO TRAS OTRO (en CPU el modelo atiende de uno en uno);
+  // un trozo que falla queda sin corregir y el resto sí (antes un texto de ~1000 caracteres o un archivo → 503 y nada corregido)
+  // [Patrón]: Scatter-Gather secuencial + Fail Soft | `from` (RxJS): Promise → Observable para el mismo ciclo de AsyncState
   async correct(input: WritingInput): Promise<WritingCorrection | null> {
     this.review.set(null);
-    const res = await this.correction.run(this.repo.correct(input));
-    if (res) this.review.set(startReview(input.text, res.findings)); // Los índices del servidor se refieren al texto exacto enviado
+    const res = await this.correction.run(from(this.correctInChunks(input)));
+    this.progress.set(null);
+    if (res) this.review.set(startReview(input.text, res.findings)); // Las posiciones ya están sobre el texto completo enviado
     return res;
+  }
+
+  private async correctInChunks(input: WritingInput): Promise<WritingCorrection> {
+    const chunks = chunkText(input.text);
+    if (chunks.length <= 1) return firstValueFrom(this.repo.correct(input)); // Texto corto: una petición, como siempre (el error llega tal cual)
+    const results: (WritingCorrection | null)[] = [];
+    let language = input.language; // «auto» se resuelve con el primer trozo → los demás usan ese idioma (coherencia)
+    let lastError: unknown = null;
+    for (const [i, c] of chunks.entries()) {
+      this.progress.set({ done: i + 1, total: chunks.length });
+      try {
+        const r = await firstValueFrom(this.repo.correct({ ...input, text: c.text, language }));
+        if (language === 'auto' && r.language) language = r.language as WritingInput['language'];
+        results.push(r);
+      } catch (err) {
+        lastError = err;
+        results.push(null);
+      }
+    }
+    const merged = mergeCorrections(input.text, chunks, results);
+    if (!merged) throw lastError instanceof Error ? lastError : new Error(String(lastError)); // Ningún trozo → error (AsyncState lo muestra)
+    return merged;
   }
 
   // [reset · 2026-10-28]: «Borrar texto» vacía también el resultado (vuelve al estado inicial) | `set` (signals) sobre el AsyncState

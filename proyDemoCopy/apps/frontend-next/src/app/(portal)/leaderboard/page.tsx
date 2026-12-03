@@ -1,4 +1,5 @@
 import { Medal, Trophy } from "lucide-react"; // [2026-10-23]: iconos SVG uniformes (antes emojis)
+import { HumanoidAvatar } from "@/app/(portal)/profile/edit/AvatarCard"; // [2026-11-25]: MISMO avatar del perfil
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getLeaderboard } from "@/lib/quiz-api";
@@ -66,7 +67,11 @@ export default async function LeaderboardPage() {
                   {e.rank <= 3 ? <Medal aria-label={`Puesto ${e.rank}`} className="inline size-5" style={{ color: ["#f59e0b", "#94a3b8", "#b45309"][e.rank - 1] }} /> : `#${e.rank}`}
                 </td>
                 <td className="px-4 py-3 text-sm font-medium">
-                  {e.displayName || `Usuario ${e.userId.slice(0, 6)}`}
+                  {/* [2026-11-25]: avatar del alumno (BD) junto al nombre · decorativo (aria-hidden en el SVG) */}
+                  <span className="flex items-center gap-2">
+                    {e.avatarConfig && <span className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-full bg-muted"><HumanoidAvatar config={e.avatarConfig} className="h-10 w-6" /></span>}
+                    {e.displayName || `Usuario ${e.userId.slice(0, 6)}`}
+                  </span>
                 </td>
                 <td className="px-4 py-3 text-right font-bold tabular-nums">
                   {Math.round(e.totalPoints)}

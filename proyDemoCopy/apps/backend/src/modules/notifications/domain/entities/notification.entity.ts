@@ -21,6 +21,7 @@ export enum NotificationType {
 @Entity({ name: 'notifications' })
 @Index(['userId'])
 @Index(['userId', 'isRead'])
+@Index(['userId', 'category'])
 @Index(['createdAt'])
 export class Notification {
   @PrimaryGeneratedColumn('uuid')
@@ -43,6 +44,14 @@ export class Notification {
   // [Patrón]: discriminated union validado en aplicación
   @Column({ type: 'jsonb', nullable: true })
   payload?: Record<string, unknown> | null;
+
+  // [Categoría · 2026-11-22]: pestañas de la bandeja y preferencias por categoría | la calcula `categoryOf` al publicar (SSOT en el dominio) · varchar (no enum) → añadir una categoría no exige migración
+  @Column({ type: 'varchar', length: 20, default: 'system' })
+  category!: string;
+
+  // [event · 2026-11-26]: evento automático que lo creó (AUTOMATIC_EVENTS) · null = aviso manual del ADMIN o anterior al módulo
+  @Column({ type: 'varchar', length: 60, nullable: true })
+  event!: string | null;
 
   @Column({ type: 'boolean', default: false, name: 'is_read' })
   isRead!: boolean;

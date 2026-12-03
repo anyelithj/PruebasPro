@@ -63,3 +63,10 @@ async def test_llm_caido_conserva_los_indicadores():
 def test_chino_sin_segmentador_baja_la_confianza():
     m = measurer_for("zh").measure("我叫安娜。我十岁。我喜欢猫。" * 10, "zh")
     assert not m.segmented and estimate(m).confidence <= 0.5
+
+
+async def test_quick_nunca_llama_a_la_rubrica():
+    # [2026-11-25]: «quick» = solo indicadores (selector «Nivel MCER» automático del Corrector y del Tutor)
+    llm = FakeLlm("C2")
+    res = await uc(llm).execute(ClassifyRequest(language="es", text="Ayer fui al mercado con mi hermana.", quick=True))
+    assert llm.calls == 0 and res.method == "measures"

@@ -27,7 +27,10 @@ export class AssistantFacade {
   readonly turns = signal<ChatTurn[]>([]);
   readonly sessionId = signal<string | undefined>(undefined); // = id de la conversación guardada en NestJS
   readonly language = signal<TutorLanguage>('en');
-  readonly level = signal<TutorLevel>('A2'); // [Sprint 7.8]: nivel MCER del alumno → color de la pantalla + dificultad de la respuesta
+  // [Sprint 7.8]: nivel MCER del alumno → color de la pantalla + dificultad de la respuesta
+  // [2026-11-25 · pedido del usuario]: A1 por defecto; se ajusta solo según lo que escribe el alumno (autoLevel) hasta que lo elija a mano (`pickLevel`)
+  readonly level = signal<TutorLevel>('A1');
+  private manualLevel = false;
   readonly streaming = signal(false);
   readonly error = signal<string | null>(null);
   readonly isEmpty = computed(() => this.turns().length === 0);
@@ -40,6 +43,14 @@ export class AssistantFacade {
   readonly unsent = signal<string | null>(null); // Mensaje que no se pudo enviar → la página lo devuelve al editor (no se pierde lo escrito)
   // [goal]: meta del servidor si ya midió; si no, la tabla espejo del nivel elegido | `computed` (Signals)
   readonly goal = computed(() => this.usage()?.target ?? TARGET_SHARE_BY_LEVEL[this.level()]);
+  // [Latencia · 2026-11-22 · diseño 14]: ms hasta el PRIMER token de cada respuesta de esta visita (medido, no inventado) → «Latencia media» del panel
+  private readonly latencies = signal<number[]>([]);
+  private startedAt = 0;
+  // `reduce` (ES5): media redondeada | null mientras no hay mediciones
+  readonly avgLatency = computed(() => {
+    const l = this.latencies();
+    return l.length ? Math.round(l.reduce((a, b) => a + b, 0) / l.length) : null;
+  });
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.sub?.unsubscribe()); // Al salir de la ruta se cancela la respuesta en curso
@@ -52,9 +63,11 @@ export class AssistantFacade {
     if (!text || this.streaming() || this.busy()) return;
     this.error.set(null);
     this.streaming.set(true);
+    this.startedAt = performance.now(); // `performance.now()` (Web API): reloj monotónico de alta resolución
     // `update` (signals): inmutable → turno del usuario + turno vacío del tutor que se irá llenando
     this.turns.update((t) => [...t, { role: 'user', content: text }, { role: 'assistant', content: '' }]);
 
+    this.autoLevel(); // [2026-11-25]: en paralelo al streaming (ms) → «Nivel objetivo», el selector y la cabecera del chat muestran el mismo nivel
     this.sub = this.repo
       .stream({ message: text, sessionId: this.sessionId(), language: this.language(), level: this.level() })
       .subscribe({
@@ -64,6 +77,10 @@ export class AssistantFacade {
               this.sessionId.set(chunk.sessionId);
               break;
             case 'token':
+              if (this.startedAt) {
+                this.latencies.update((l) => [...l, performance.now() - this.startedAt]); // Solo el primer token de la respuesta
+                this.startedAt = 0;
+              }
               this.appendToLast(chunk.text);
               break;
             case 'saved':
@@ -82,6 +99,23 @@ export class AssistantFacade {
         },
         complete: () => this.streaming.set(false),
       });
+  }
+
+  // [pickLevel · 2026-11-25]: el alumno elige el nivel a mano → deja de ajustarse solo en esta sesión del tutor
+  pickLevel(level: TutorLevel): void {
+    this.manualLevel = true;
+    this.level.set(level);
+  }
+
+  // [autoLevel · 2026-11-25 · «el nivel cambia según la temática o el tema que pregunte el alumno»]: estima el nivel con TODO lo que escribió el alumno
+  // en esta conversación (clasificador MCER determinista de FastAPI) | Fail Soft: sin respuesta se conserva el nivel | [Patrón]: Observer (signal)
+  private autoLevel(): void {
+    if (this.manualLevel) return;
+    const text = this.turns().filter((t) => t.role === 'user').map((t) => t.content).join('. ');
+    if (text.trim().length < 3 || !this.repo.estimateLevel) return; // `?.`-style guard: fakes de test sin el método
+    firstValueFrom(this.repo.estimateLevel(text.slice(-5000), this.language()))
+      .then((l) => { if (['A1', 'A2', 'B1', 'B2', 'C1', 'C2'].includes(l)) this.level.set(l as TutorLevel); })
+      .catch(() => undefined);
   }
 
   reset(): void {

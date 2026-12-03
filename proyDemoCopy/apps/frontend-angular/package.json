@@ -4,7 +4,7 @@
   "scripts": {
     "ng": "ng",
     "start": "ng serve --port 9100",
-    "serve:fast": "ng build && node scripts/serve-dist.mjs",
+    "serve:fast": "node -e \"process.env.NG_BUILD_PARALLEL_TS='0';require('child_process').execSync('ng build',{stdio:'inherit'})\" && node scripts/serve-dist.mjs",
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
     "test": "jest",
@@ -30,6 +30,7 @@
     "@angular/router": "^22.2.0",
     "@stripe/stripe-js": "^10.1.0",
     "dompurify": "3.4.16",
+    "driver.js": "1.4.0",
     "marked": "18.0.14",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0",

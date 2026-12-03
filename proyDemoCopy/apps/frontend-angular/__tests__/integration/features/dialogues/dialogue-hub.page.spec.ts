@@ -13,7 +13,8 @@ import { session, sessionAs, topic } from '@testing/music-dialogues';
 const providers = (role: 'USER' | 'TEACHER') => [{ provide: DialoguesRepository, useClass: DialoguesHttpRepository }, DialoguesFacade, sessionAs(role)];
 
 describe('DialogueHubPage', () => {
-  it('estudiante: temas con «Conversar», historial y sin crear temas', async () => {
+  // [2026-11-27]: el hub ya no lista «Mis conversaciones» (2026-11-26) y el botón de cada tema dice «Empezar a conversar» (abre la conversación de una vez)
+  it('estudiante: temas con «Empezar a conversar» y sin crear temas', async () => {
     server.use(
       http.get(`${API}/dialogues/topics`, () => HttpResponse.json(envelope([topic]))),
       http.get(`${API}/dialogues/sessions/me`, () => HttpResponse.json(envelope([session({ userTurns: 3 })]))),
@@ -22,16 +23,15 @@ describe('DialogueHubPage', () => {
     expect(el.textContent).toContain('Comida');
     const link = el.querySelector<HTMLAnchorElement>('a[href^="/dialogos/conversar/tp1"]')!;
     expect(link.getAttribute('href')).toContain('lang=en');
-    expect(el.textContent).toContain('3 turnos');
-    expect(el.querySelector('a[href="/dialogos/sesion/ss1"]')).not.toBeNull();
+    expect(link.textContent).toContain('Empezar a conversar');
     expect(el.textContent).not.toContain('Nuevo tema');
   });
 
-  // [2026-11-03]: «Subir diálogo» vive en Gestión → Actividades → Diálogos
-  it('docente ve «Nuevo tema» (sin «Subir diálogo»); sin temas → mensaje', async () => {
+  // [2026-11-03]: «Subir diálogo» vive en Gestión → Actividades → Diálogos · [2026-11-16]: «Nuevo tema» también (Tipo «Tema de conversación»)
+  it('docente: sin «Nuevo tema» ni «Subir diálogo» (se crean en Gestión); sin temas → mensaje', async () => {
     server.use(http.get(`${API}/dialogues/topics`, () => HttpResponse.json(envelope([]))), http.get(`${API}/dialogues/sessions/me`, () => HttpResponse.json(envelope([]))));
     const { el } = await render(DialogueHubPage, providers('TEACHER'));
-    expect(getByRole(el, 'button', 'Nuevo tema')).toBeTruthy();
+    expect(el.textContent).not.toContain('Nuevo tema');
     expect(el.querySelector('a[href="/dialogos/subir"]')).toBeNull();
     expect(el.textContent).toContain('No hay temas');
   });

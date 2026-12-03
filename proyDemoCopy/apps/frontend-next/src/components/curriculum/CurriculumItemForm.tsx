@@ -1,6 +1,6 @@
 "use client";
 // `"use client"` (Next.js): este componente se hidrata en el navegador porque tiene estado e interacción
-import { FileUp, PenLine, Recycle, Search, Sparkles, Trash2 } from "lucide-react"; // [2026-10-23]: iconos SVG uniformes (antes emojis)
+import { FileUp, PenLine, Recycle, RefreshCw, Search, Sparkles, Trash2 } from "lucide-react"; // [2026-10-23]: iconos SVG uniformes (antes emojis)
 import { KindIcon } from "@/components/shared/KindIcon"; // [2026-10-23]: iconos SVG uniformes por tipo de recurso
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -14,6 +14,10 @@ import { SearchSelect, type SearchOption } from "@/components/curriculum/SearchS
 import { SourceCreatePanel } from "@/components/curriculum/CatalogCreatePanels";
 import { ContentEditor, missingFields } from "@/components/curriculum/ContentEditor";
 import { ResourcePreview } from "@/components/curriculum/ResourcePreview";
+import { PronunciationItemsTable } from "@/components/curriculum/PronunciationItemsTable"; // [2026-11-27]: vista previa de pronunciación = MISMA tabla «Cuándo se usa» del detalle
+import { findSheet, phonemeOfRecord, PhonemeSheet } from "@/components/curriculum/PhonemeSheet"; // [2026-11-27]: ficha completa del fonema como la ve el estudiante
+import { useBusy } from "@/components/shared/BusyOverlay"; // [2026-11-27]: spinner centrado (capa global) al guardar
+import { toast } from "@/components/shared/Toaster";
 import { GenerationTrace } from "@/components/curriculum/GenerationTrace";
 import { ResultDialog, type SaveResult } from "@/components/shared/ResultDialog"; // [Modal]: "se creó con éxito" / error
 import { curatedTopicsAllLevels, textLevel, topicLevel } from "@/config/curriculum-topics";
@@ -38,6 +42,7 @@ import {
   groupQuery,
   type KeyCheckResult,
   type Provenance,
+  type PronunciationContent,
 } from "@/types/curriculum";
 import type { CefrLevel } from "@/types/courses";
 import type { Language } from "@/types/quiz";
@@ -56,11 +61,15 @@ const PROVENANCES: ReadonlyArray<Provenance> = ["manual", "imported", "generated
 const AI_BATCH = 3;
 // [Fix 2026-11-13 · 504 en /api/curriculum/ai/content]: fichas largas (pronunciación, regla gramatical, rúbrica: 650–800 tokens c/u) en lotes de 3 → ~2700 tokens
 // en CPU superaban los 5 min de una petición → 504. Esos tipos van de 1 en 1 (cada lote cabe en el plazo y el progreso avanza) | [Patrón]: Lookup Table
-const HEAVY_KINDS = new Set<CurriculumItemKind>(["pronunciation", "grammar_rule", "rubric"]);
-const batchFor = (kind: CurriculumItemKind) => (HEAVY_KINDS.has(kind) ? 1 : AI_BATCH);
+// [GRAMMAR_MAX_TABLES · 2026-11-30 · pedido del usuario «¿Cuántos elementos? como máximo 10»]: tope de tablas de una regla gramatical
+const GRAMMAR_MAX_TABLES = 10;
+const HEAVY_KINDS = new Set<CurriculumItemKind>(["grammar_rule", "rubric"]);
+// [Velocidad · 2026-11-28 · pedido del usuario «10 elementos tardan ~20 min»]: Pronunciación pide 5 por tanda → el backend llama al LLM UNA vez
+//   (una ficha trae 5 palabras con el sonido) y cada palabra pasa a ser un elemento → 10 elementos = 2 tandas en vez de 10
+const batchFor = (kind: CurriculumItemKind) => (kind === "pronunciation" ? 5 : HEAVY_KINDS.has(kind) ? 1 : AI_BATCH);
 const RETRIES = 6; // [2026-10-23]: reintentos ante 429 (6 × 15 s ≈ más que la ventana de 60 s del throttler)
 const RETRY_WAIT_S = 15;
-const DRY_LIMIT = 2; // [Fix 2026-10-28]: rondas SEGUIDAS sin elementos nuevos antes de rendirse (cada ronda ≈ 1–2 min en CPU)
+const DRY_LIMIT = 3; // [2026-11-24]: 3 (antes 2) → un 504 suelto del modelo en CPU ya no corta la cantidad pedida · [Fix 2026-10-28]: rondas SEGUIDAS sin elementos nuevos antes de rendirse (cada ronda ≈ 1–2 min en CPU)
 const SAVE_PARALLEL = 3; // [2026-10-27]: recursos guardados a la vez (cada alta es solo BD: validación + transacción) — bajo para no agotar el throttler de NestJS
 
 type SourceOption = CurriculumSource & SearchOption;
@@ -94,6 +103,8 @@ export interface CurriculumItemFormProps {
   canAdmin?: boolean; // Habilita "+ Registrar fuente" (el backend exige ADMIN igualmente)
   ownSource?: CurriculumSource | null; // Fuente "Contenido propio" precargada en el servidor
   initialSource?: CurriculumSource | null; // Fuente actual del recurso en edición
+  // [preset · 2026-11-25]: alta con tipo, idioma y tema ya elegidos (p. ej. «Editar» un fonema sin fichas en Gestión › Pronunciación → crea su primera ficha)
+  preset?: { kind?: CurriculumItemKind; language?: Language; topic?: string };
 }
 
 // [Step]: tarjeta numerada | [Patrón]: Composite | [Principio]: DRY
@@ -151,6 +162,43 @@ function SelectField<T extends string>({ id, label, value, onChange, placeholder
 // actual queda como `placeholder`; al salir sin escribir (o con un valor inválido) se restaura | [Patrón]: Controlled Component + borrador local (draft) | [Paradigma]: Reactivo
 // [Altura · 2026-10-24]: el contenedor mide `h-10` (40 px, borde incluido por `box-sizing: border-box`) = misma altura que `.control` y `.btn` del formulario
 // [2026-10-24 · export + `label`/`max` opcionales]: lo reutiliza «Crear actividad» («¿Cuántos ítems?», máx. del DTO); sin ellos se comporta igual que antes
+// [completeTables · 2026-11-26]: cuántas tablas (set 1…n) tienen sus 7 oraciones (afirmativa → larga negativa) | Función pura | [Paradigma]: Funcional
+const TABLE_MODES = ["affirmative", "negative", "interrogative"] as const; // [2026-11-27]: = CORE_MODES de NestJS (las respuestas corta/larga son opcionales)
+export function completeTables(content: Record<string, unknown>, n: number): number {
+  const ex = Array.isArray(content.examples) ? (content.examples as Array<{ set?: unknown; mode?: unknown }>) : [];
+  return Array.from({ length: n }, (_, i) => i + 1).filter((t) => TABLE_MODES.every((m) => ex.some((e) => Number(e.set) === t && e.mode === m))).length;
+}
+
+// [ExerciseTypeSelect · 2026-11-26 · pedido del usuario «escoger el tipo de preguntas a crear»]: <select> nativo etiquetado (HTML) | [Principio]: SRP
+const EXERCISE_TYPE_OPTIONS = [
+  { value: "multiple_choice", label: "Opción múltiple" },
+  { value: "true_false", label: "Verdadero / falso" },
+  { value: "fill_blank", label: "Completar el hueco" },
+  { value: "open_answer", label: "Respuesta abierta" },
+] as const;
+type ExerciseTypeValue = (typeof EXERCISE_TYPE_OPTIONS)[number]["value"]; // `typeof … [number]` (TS): unión de los valores
+// [2026-11-27 · «escoger diferentes tipos de preguntas»]: casillas (selección múltiple) en vez de un <select> → la IA reparte los elementos entre los tipos marcados
+// `<fieldset>` + `<legend>` (HTML): grupo accesible · al menos un tipo siempre marcado (no se puede desmarcar el último)
+function ExerciseTypeSelect({ id, value, onChange }: { id: string; value: readonly ExerciseTypeValue[]; onChange: (v: ExerciseTypeValue[]) => void }) {
+  const toggle = (t: ExerciseTypeValue) => {
+    const next = value.includes(t) ? value.filter((x) => x !== t) : [...value, t];
+    if (next.length) onChange(EXERCISE_TYPE_OPTIONS.map((o) => o.value).filter((v) => next.includes(v))); // Orden estable de la lista
+  };
+  return (
+    <fieldset id={id}>
+      <legend className="mb-1 block text-sm font-semibold">Tipos de preguntas <span className="font-normal text-muted-foreground">(elige uno o varios)</span></legend>
+      <div className="flex flex-wrap gap-x-4 gap-y-2">
+        {EXERCISE_TYPE_OPTIONS.map((o) => (
+          <label key={o.value} className="flex items-center gap-2 text-sm">
+            <input type="checkbox" className="size-4 accent-[var(--primary)]" checked={value.includes(o.value)} disabled={value.length === 1 && value.includes(o.value)} onChange={() => toggle(o.value)} />
+            {o.label}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
 export function CountInput({ id, value, onChange, label = "¿Cuántos elementos?", max }: { id: string; value: number; onChange: (n: number) => void; label?: string; max?: number }) {
   const set = (n: number) => onChange(Math.min(max ?? Infinity, Math.max(1, Math.trunc(n)))); // `?? Infinity`: sin `max` no hay tope // `Math.trunc/max`: entero ≥ 1 (0 o negativos no tienen sentido)
   // `useState<string | null>` (React + TS union): null = sin editar (muestra `value`) · string = lo que el usuario está escribiendo (puede estar vacío)
@@ -208,7 +256,7 @@ export function ChoiceCard({ icon, title, hint, children }: { icon: React.ReactN
   );
 }
 
-export function CurriculumItemForm({ initial, initialGroup, canAdmin = false, ownSource = null, initialSource = null }: CurriculumItemFormProps) {
+export function CurriculumItemForm({ initial, initialGroup, canAdmin = false, ownSource = null, initialSource = null, preset }: CurriculumItemFormProps) {
   const router = useRouter();
   const { t, locale } = usePreferences();
   const rt = t.common.result;
@@ -218,11 +266,11 @@ export function CurriculumItemForm({ initial, initialGroup, canAdmin = false, ow
   const first = initial ?? initialGroup?.[0]; // Valores por defecto de los pasos 1–3
 
   // ───── Estado ─────
-  const [language, setLanguage] = useState<Language | "">(first?.language ?? "");
+  const [language, setLanguage] = useState<Language | "">(first?.language ?? preset?.language ?? "");
   const [level, setLevel] = useState<CefrLevel | "">(first?.level ?? "");
-  const [kind, setKind] = useState<CurriculumItemKind>(first?.kind ?? "vocabulary");
-  const [skill, setSkill] = useState<CurriculumSkill | "">(first?.skill ?? KIND_META.vocabulary.skill?.value ?? "");
-  const [topicName, setTopicName] = useState(first?.topic ?? "");
+  const [kind, setKind] = useState<CurriculumItemKind>(first?.kind ?? preset?.kind ?? "vocabulary");
+  const [skill, setSkill] = useState<CurriculumSkill | "">(first?.skill ?? KIND_META[preset?.kind ?? "vocabulary"].skill?.value ?? "");
+  const [topicName, setTopicName] = useState(first?.topic ?? preset?.topic ?? "");
   const [customTopic, setCustomTopic] = useState(false); // true = "Otro tema": se escribe en un campo de texto
   const [manualKey, setManualKey] = useState<string | null>(null); // null = clave derivada del tema
   const [provenance, setProvenance] = useState<Provenance>(first?.provenance ?? "manual");
@@ -234,6 +282,10 @@ export function CurriculumItemForm({ initial, initialGroup, canAdmin = false, ow
       : (initialGroup ?? []).map((it) => ({ uid: it.id, content: initialContent(it.kind, it.content), itemId: it.id, version: it.version, key: it.key, dirty: false })),
   );
   const [count, setCount] = useState(1); // Cantidad a generar/añadir
+  // [exerciseType · 2026-11-26 · pedido del usuario]: tipo de pregunta que la IA crea en «Ejercicio» (opción múltiple, V/F, completar, abierta)
+  const [exerciseTypes, setExerciseTypes] = useState<ExerciseTypeValue[]>(["multiple_choice"]); // [2026-11-27]: varios tipos → se alternan por tanda
+  const exerciseType = exerciseTypes[0]!; // Tipo por defecto al «Regenerar» un elemento sin tipo
+  const [regenerating, setRegenerating] = useState<string | null>(null); // uid del elemento que se está regenerando
   // [Modo del contenido]: "choose" = aún no eligió cómo crearlo · "fields" = editar campos
   const [contentMode, setContentMode] = useState<"choose" | "fields">(locked ? "fields" : "choose");
   const [showSourcePanel, setShowSourcePanel] = useState(false);
@@ -245,6 +297,8 @@ export function CurriculumItemForm({ initial, initialGroup, canAdmin = false, ow
   const [aiTopics, setAiTopics] = useState<{ key: string; list: string[] }>({ key: "", list: [] });
   const [aiBusy, setAiBusy] = useState<"topics" | "content" | null>(null);
   const [aiProgress, setAiProgress] = useState<{ done: number; total: number } | null>(null); // Avance de la generación por lotes
+  // [2026-11-27 → 2026-11-30 · pedido del usuario «Cargando… y Generando 1 de 10…»]: spinner en medio de la sección al guardar Y mientras la IA genera
+  useBusy(submitting || aiBusy !== null || !!aiProgress, aiProgress ? `Generando ${Math.min(aiProgress.done + 1, aiProgress.total)} de ${aiProgress.total}…` : aiBusy === "topics" ? "Pensando temas…" : aiBusy ? "Generando…" : (progress ?? undefined));
   const [aiError, setAiError] = useState<string | null>(null);
   const [draft, setDraft] = useState<DraftResult | null>(null); // Último resultado de IA (estrategia + traza)
   const [result, setResult] = useState<SaveResult | null>(null); // [Modal de resultado]: null = cerrado
@@ -259,6 +313,10 @@ export function CurriculumItemForm({ initial, initialGroup, canAdmin = false, ow
   const comboKey = comboReady ? `${language}|${level}|${skill}|${kind}` : "";
   const languageLabel = LANGUAGES.find((l) => l.value === language)?.label ?? "";
   const phoneme = kind === "pronunciation" && language ? findPhoneme(language, topicName) : null; // [2026-10-23 · 4.º pase]: null si el tema no es un fonema
+  // [2026-11-28]: sonido del alfabeto o el de los elementos del formulario → la MISMA ficha completa que «Ver detalle»
+  const soundContents = kind === "pronunciation" ? entries.map((x) => x.content as unknown as PronunciationContent) : [];
+  const soundSymbol = phoneme?.symbol ?? (soundContents[0] ? phonemeOfRecord(topicName, soundContents[0]) : "");
+  const sheet = kind === "pronunciation" && soundSymbol && language ? findSheet(language, soundSymbol, soundContents) : null; // [2026-11-27]: tema + fonema del alfabeto → ficha completa de vista previa
 
   // ───── Temas del temario (opciones del select) ─────
   // [2026-10-27 · DRY]: hook y <select> extraídos a TopicSelect → «Crear actividad» usa EXACTAMENTE la misma lista de temas
@@ -267,7 +325,9 @@ export function CurriculumItemForm({ initial, initialGroup, canAdmin = false, ow
   // [Grupos de la lista]: 1) catálogo curado (tipo × idioma × nivel) · 2) temario guardado en BD que no esté ya · 3) sugerencias de IA nuevas
   // [2026-11-09]: temas de TODOS los niveles (primero el elegido) → elegir el tema asigna el nivel
   const curated = language ? curatedTopicsAllLevels(kind, language, level) : [];
-  const groups = topicGroups(curated, catalog, [{ label: "Sugeridos por la IA", topics: suggested }]);
+  // [2026-11-26 · «en pronunciación el tema solo lista el alfabeto IPA»]: temario guardado y sugerencias de IA filtrados a fonemas «/x/ · ejemplo» | `filter` (ES5)
+  const ipaOnly = <T extends { name: string } | string>(list: ReadonlyArray<T>): T[] => list.filter((x) => kind !== "pronunciation" || /^\/[^/]+\/ · /.test(typeof x === "string" ? x : x.name));
+  const groups = topicGroups(curated, ipaOnly(catalog), [{ label: "Sugeridos por la IA", topics: ipaOnly(suggested) }]);
   const aiTopicsFresh = groups.find((g) => g.label === "Sugeridos por la IA")?.topics ?? []; // Solo las sugerencias que no estaban ya
   // [Tema del catálogo]: si el texto coincide con un tema existente se enlaza por id | `localeCompare` sensitivity "base": ignora mayúsculas/tildes
   const catalogTopic = catalog.find((x) => x.name.localeCompare(topicName.trim(), "es", { sensitivity: "base" }) === 0) ?? null;
@@ -275,8 +335,15 @@ export function CurriculumItemForm({ initial, initialGroup, canAdmin = false, ow
   const usesOwnSource = provenance !== "imported";
 
   // [Clave por elemento]: uno → la del tema; varios → tema + texto principal (única por elemento) | máx. 120 (DTO del backend)
-  const entryKey = (entry: Entry, i: number) =>
-    isEdit || (!isGroup && entries.length === 1) ? key : entry.key ? entry.key : slugify(`${topicName} ${headline(entry.content) || i + 1}`).slice(0, 120).replace(/-+$/, "") || `${key}-${i + 1}`;
+  const baseKey = (entry: Entry, i: number) => slugify(`${topicName} ${headline(entry.content) || i + 1}`).slice(0, 120).replace(/-+$/, "") || `${key}-${i + 1}`;
+  // [2026-11-27]: dos elementos NUEVOS del mismo lote con la misma clave base (enunciados que empiezan igual) → el segundo lleva «-N» (sin choque en la BD)
+  const entryKey = (entry: Entry, i: number) => {
+    if (isEdit || (!isGroup && entries.length === 1)) return key;
+    if (entry.key) return entry.key;
+    const base = baseKey(entry, i);
+    const dupes = entries.slice(0, i).filter((e, j) => !e.key && baseKey(e, j) === base).length; // `slice` + `filter`: repeticiones anteriores
+    return dupes ? `${base.slice(0, 112).replace(/-+$/, "")}-${dupes + 1}` : base;
+  };
 
   // [Reinicio del contenido]: al cambiar idioma o tipo lo escrito deja de valer (evita el "revuelto" de idiomas)
   const resetContent = () => {
@@ -295,7 +362,22 @@ export function CurriculumItemForm({ initial, initialGroup, canAdmin = false, ow
     if (next === kind) return;
     setKind(next);
     const s = KIND_META[next].skill;
-    if (s && (s.mode === "fixed" || !skill)) setSkill(s.value);
+    // [2026-11-27 · pedido del usuario «al cambiar el tipo se deben limpiar los select, input, etc.»]: al CREAR, otro tipo = formulario en blanco
+    //   (idioma, nivel, tema, habilidad, cantidad, avisos y sugerencias de la IA); al editar (`locked`) se conserva lo del registro | [Principio]: estado predecible
+    if (!locked) {
+      setLanguage("");
+      setLevel("");
+      setTopicName("");
+      setCustomTopic(false);
+      setManualKey(null);
+      setCount(1);
+      setErrors([]);
+      setTriedSubmit(false);
+      setAiTopics({ key: "", list: [] });
+      setAiError(null);
+      setDraft(null);
+      setSkill(s?.value ?? "");
+    } else if (s && (s.mode === "fixed" || !skill)) setSkill(s.value);
     resetContent();
   };
 
@@ -367,7 +449,9 @@ export function CurriculumItemForm({ initial, initialGroup, canAdmin = false, ow
   // [Generar con IA]: `count` elementos en lotes de AI_BATCH (el modelo local no admite más por llamada); `append` = añadir a los que ya hay
   // [Patrón]: Batch Processing secuencial · el backend aplica existente → caché → LLM en cada lote
   const generateContent = async ({ force = false, append = false } = {}) => {
-    const total = count;
+    // [2026-11-24 · Regla gramatical]: la cantidad es de EJEMPLOS de UNA regla (antes creaba N reglas distintas del mismo tema)
+    const grammar = kind === "grammar_rule";
+    const total = grammar ? 1 : count;
     const created: Entry[] = [];
     const seen = new Set(append ? entries.map((e) => slugify(headline(e.content))) : []); // [Sin duplicados entre lotes]: `Set` (ES2015)
     let last: DraftResult | null = null;
@@ -376,8 +460,8 @@ export function CurriculumItemForm({ initial, initialGroup, canAdmin = false, ow
     // [Fix 2026-10-28 · «La IA creó 4 de 16» + 422]: una ronda en la que la IA solo repitió lo existente (o devolvió JSON inválido) responde 422 y ANTES cortaba toda la
     // generación → ahora es una «ronda seca»: se reintenta (force + exclusiones) y solo se para tras DRY_LIMIT rondas secas SEGUIDAS; un fallo real (red, 5xx, 400) sí corta
     // [Patrón]: Batch Processing + Retry acotado | [Principio]: Fail Soft (se conserva lo generado) + Fail Fast ante errores no recuperables
-    const batch = batchFor(kind);
-    const maxRounds = Math.ceil(total / batch) + 4;
+    const batch = batchFor(kind); // [2026-11-28 · «10 elementos tardan ~20 min»]: varios tipos de ejercicio ya no van de 1 en 1 → tandas de 3 y el tipo se alterna por tanda
+    const maxRounds = Math.ceil(total / batch) + 6; // [2026-11-24]: +6 rondas de margen (vocabulario se quedaba en 4 de 10)
     let dry = 0; // Rondas seguidas sin elementos nuevos
     let lastFailure: { status: number; message: string } | null = null;
     for (let round = 0; created.length < total && round < maxRounds && dry < DRY_LIMIT; round++) {
@@ -391,7 +475,7 @@ export function CurriculumItemForm({ initial, initialGroup, canAdmin = false, ow
         .map((h) => h.slice(0, 160))
         .slice(-200); // `slice(-200)` (JS): @ArrayMaxSize(200) conservando los últimos
       lastFailure = null;
-      const data = await postAi<DraftResult>("content", { kind, language, level, skill, topic: topicName.trim(), force: force || round > 0, count: Math.min(batch, total - done), exclude }, (status, message) => {
+      const data = await postAi<DraftResult>("content", { kind, language, level, skill, topic: topicName.trim(), force: force || round > 0, count: Math.min(batch, total - done), exclude, ...(grammar ? { examples: count } : {}), ...(kind === "exercise" ? { exerciseType: exerciseTypes[round % exerciseTypes.length] } : {}) }, (status, message) => {
         lastFailure = { status, message };
       });
       if (!data) {
@@ -415,6 +499,24 @@ export function CurriculumItemForm({ initial, initialGroup, canAdmin = false, ow
         created.push(newEntry(kind, d.content, d.generationId));
       }
       dry = created.length > before ? 0 : dry + 1; // Lote que solo trajo repetidos también cuenta como seco
+    }
+    // [Tablas completas · 2026-11-26 · «pedí 9 tablas y solo creó una»]: en CPU cada petición alcanza 1-2 tablas → se reenvía el borrador para que el backend
+    //   complete las que faltan (lectura y estructuras incluidas) hasta tener `count` o hasta una ronda sin avance | [Patrón]: Continuation + Retry acotado
+    if (grammar && created[0] && last?.strategy !== "existing") {
+      // [Fix 2026-11-27 · «La IA completó 1 de 9 tablas»]: antes la PRIMERA ronda sin avance (una tabla que el modelo devolvió incompleta o un 504) cortaba todo
+      //   → ahora se toleran DRY_LIMIT rondas secas SEGUIDAS y hay hasta 2 rondas por tabla | [Patrón]: Continuation + Retry acotado | [Principio]: Fail Soft
+      let dryTables = 0;
+      for (let round = 0; round < count * 2 + 2 && dryTables < DRY_LIMIT; round++) {
+        const have = completeTables(created[0].content, count);
+        if (have >= count) break;
+        setAiProgress({ done: have, total: count });
+        const more = await postAi<DraftResult>("content", { kind, language, level, skill, topic: topicName.trim(), examples: count, draft: created[0].content });
+        const got = more ? completeTables(more.content, count) : -1;
+        if (more && got >= have) created[0] = { ...created[0], content: more.content }; // Sin tablas nuevas igual pudo traer la fórmula o la lectura → se conserva
+        dryTables = got > have ? 0 : dryTables + 1; // Ronda seca: se vuelve a pedir
+      }
+      const have = completeTables(created[0].content, count);
+      if (have < count) setAiError(`La IA completó ${have} de ${count} tablas en el tiempo disponible. Pulsa «Regenerar» en el elemento para seguir, o completa las demás a mano.`);
     }
     setAiProgress(null);
     setDraft(last);
@@ -444,6 +546,23 @@ export function CurriculumItemForm({ initial, initialGroup, canAdmin = false, ow
   };
 
   const updateEntry = (uid: string, content: Record<string, unknown>) => setEntries((prev) => prev.map((e) => (e.uid === uid ? { ...e, content, dirty: true } : e))); // `dirty`: solo se guarda lo modificado
+  // [regenerateEntry · 2026-11-26 · pedido del usuario «icono de refrescar por elemento»]: UN elemento nuevo de la IA reemplaza a este (mismo uid → mismo lugar)
+  //   `type` = tipo de pregunta del ejercicio (al cambiarlo, el enunciado se rehace acorde) | [Patrón]: Command | [Principio]: DRY (mismo postAi y newEntry)
+  const regenerateEntry = async (entry: Entry, type?: string) => {
+    setRegenerating(entry.uid);
+    const exclude = entries.map((e) => headline(e.content)).filter(Boolean).map((h) => h.slice(0, 160)).slice(-200);
+    const data = await postAi<DraftResult>("content", { kind, language, level, skill, topic: topicName.trim(), force: true, count: 1, exclude, ...(kind === "grammar_rule" ? { examples: count, ...(completeTables(entry.content, count) < count ? { draft: entry.content } : {}) } : {}) /* [2026-11-26]: regla con tablas pendientes → «Regenerar» las completa */, ...(kind === "exercise" ? { exerciseType: type ?? (entry.content.type as string | undefined) ?? exerciseType } : {}) });
+    setRegenerating(null);
+    const d = data?.drafts?.[0] ?? (data ? { content: data.content, generationId: data.generationId } : null);
+    if (!d) return;
+    setEntries((prev) => prev.map((e) => (e.uid === entry.uid ? { ...e, content: newEntry(kind, d.content).content, generationId: d.generationId, dirty: true } : e)));
+    onProvenanceChange("generated");
+  };
+  // [onEntryChange · 2026-11-26]: en «Ejercicio», cambiar el «Tipo de pregunta *» con la IA disponible → se regenera el enunciado de ese tipo; si no, se edita a mano
+  const onEntryChange = (entry: Entry, next: Record<string, unknown>) => {
+    updateEntry(entry.uid, next);
+    if (kind === "exercise" && topicReady && aiBusy === null && next.type && next.type !== entry.content.type) void regenerateEntry(entry, String(next.type));
+  };
   const removeEntry = (uid: string) => {
     const next = entries.filter((e) => e.uid !== uid);
     setEntries(next);
@@ -474,8 +593,8 @@ export function CurriculumItemForm({ initial, initialGroup, canAdmin = false, ow
   ];
 
   // [payload]: cuerpo común de alta/edición por elemento | [Principio]: DRY
-  const payloadFor = (entry: Entry, i: number) => ({
-    key: entryKey(entry, i),
+  const payloadFor = (entry: Entry, i: number, keyOverride?: string) => ({
+    key: keyOverride ?? entryKey(entry, i),
     kind,
     language,
     level,
@@ -492,23 +611,29 @@ export function CurriculumItemForm({ initial, initialGroup, canAdmin = false, ow
 
   // [send]: una petición al BFF → id creado o mensaje de error | `async` (ES2017)
   // [2026-10-23]: 429 (ThrottlerException) → espera y reintenta (hasta RETRIES veces) en lugar de fallar los últimos elementos de un lote grande | [Patrón]: Retry with Backoff
-  const send = async (entry: Entry, i: number, attempt = 0): Promise<{ id?: string; version?: number; error?: string }> => {
+  // [2026-11-27 · «Se crearon 8 de 10: la clave … ya está en uso»]: la clave sale del enunciado (máx. 120 caracteres) → dos preguntas que empiezan igual chocan
+  //   → elemento NUEVO con 409 (ConflictException de NestJS) se reintenta con sufijo «-2», «-3»… (`keyOverride`) y se devuelve la clave usada
+  const send = async (entry: Entry, i: number, attempt = 0, keyOverride?: string): Promise<{ id?: string; version?: number; key?: string; error?: string }> => {
     try {
       // [Strategy]: elemento existente → PATCH (nueva versión) · nuevo → POST
       const res = await fetch(entry.itemId ? `/api/curriculum/${entry.itemId}` : "/api/curriculum", {
         method: entry.itemId ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payloadFor(entry, i)),
+        body: JSON.stringify(payloadFor(entry, i, keyOverride)),
       });
+      if (res.status === 409 && !entry.itemId && attempt < RETRIES && (isGroup || entries.length > 1)) {
+        const base = entryKey(entry, i).slice(0, 112).replace(/-+$/, "");
+        return send(entry, i, attempt + 1, `${base}-${attempt + 2}`); // Recursión acotada por RETRIES
+      }
       if (res.status === 429 && attempt < RETRIES) {
         setProgress(`Límite de envíos alcanzado: esperando ${RETRY_WAIT_S} s para continuar (elemento ${i + 1} de ${entries.length})…`);
         await new Promise((r) => setTimeout(r, RETRY_WAIT_S * 1000)); // `setTimeout` en Promise: pausa sin bloquear la UI
         setProgress(null);
-        return send(entry, i, attempt + 1); // Recursión acotada por RETRIES
+        return send(entry, i, attempt + 1, keyOverride); // Recursión acotada por RETRIES
       }
       // [2026-10-27]: `.catch` → una respuesta sin JSON (proxy caído) no se convierte en «No se pudo conectar» · `message` puede ser lista (class-validator/Zod)
       const body = (await res.json().catch(() => ({}))) as { message?: string | string[]; id?: string; version?: number };
-      if (res.ok) return { id: body.id ?? entry.itemId, version: body.version };
+      if (res.ok) return { id: body.id ?? entry.itemId, version: body.version, key: keyOverride };
       const message = Array.isArray(body.message) ? body.message.join("; ") : body.message;
       // [Mensaje real]: el backend ya traduce los errores conocidos (BD, tamaño, validación); el 500 genérico se explica en vez de mostrar «Internal server error»
       return { error: !message || message === "Internal server error" ? `Error interno del servidor (HTTP ${res.status}). Revisa el registro del backend.` : message };
@@ -537,13 +662,21 @@ export function CurriculumItemForm({ initial, initialGroup, canAdmin = false, ow
       if (r.id) {
         if (entry.itemId) updated += 1;
         else created.push(r.id);
-        saved.set(entry.uid, { id: r.id, version: r.version, key: entryKey(entry, i) });
+        saved.set(entry.uid, { id: r.id, version: r.version, key: r.key ?? entryKey(entry, i) });
       } else failed.push({ uid: entry.uid, message: entries.length > 1 ? `Elemento ${i + 1}: ${r.error}` : (r.error ?? "") });
     }
     setSubmitting(false);
     const groupHref = `/admin/curriculum/tema?${groupQuery({ topic: topicName.trim(), language, level, kind })}`;
 
     if (!failed.length) {
+      // [2026-11-27 · pedido del usuario «al dar clic en Crear recurso debe llevarme directo a la plantilla borrador»]: alta → aviso breve y, sin modal,
+      //   a la vista del tema (borrador con Ver · Editar · Publicar por elemento) para revisarlo y aprobarlo
+      if (!isEdit && !isGroup) {
+        toast("success", fmt(plural(locale, created.length, rt.resourceCreated), { n: created.length }));
+        router.push(groupHref);
+        router.refresh();
+        return;
+      }
       // [Éxito]: modal; al cerrarlo → tema (modo tema o varios), detalle (uno) o listado
       setDoneHref(isGroup || created.length > 1 ? groupHref : created.length === 1 ? `/admin/curriculum/${created[0]}` : isEdit ? `/admin/curriculum/${initial!.id}` : "/admin/curriculum");
       setResult({
@@ -648,7 +781,16 @@ export function CurriculumItemForm({ initial, initialGroup, canAdmin = false, ow
         <div className={cn("grid gap-3", !skillFixed && "sm:grid-cols-[1fr_16rem]")}>
           <div className="space-y-2">
             {/* [Select de temas · 2026-10-27]: componente compartido (TopicSelect) — <optgroup> separa el temario de las sugerencias de la IA */}
-            <TopicSelect id="topic" value={topicName} custom={customTopic} onChange={onTopicSelect} groups={groups} ready={Boolean(language)} language={language} invalid={triedSubmit && topicName.trim().length < 2} showTitle={false} level={level} onLevelChange={setLevel} />
+            {/* [2026-11-27 · pedido del usuario «el botón Sugerir más temas con IA en la misma fila»]: select + botón en una fila (`flex-wrap`: debajo en móvil)
+                `mt-6` = alto de la etiqueta «Tema *» → el botón queda alineado con el select */}
+            <div className="flex flex-wrap items-start gap-2">
+              <div className="min-w-0 flex-1 basis-64">
+                <TopicSelect id="topic" value={topicName} custom={customTopic} onChange={onTopicSelect} groups={groups} ready={Boolean(language)} language={language} invalid={triedSubmit && topicName.trim().length < 2} showTitle={false} level={level} onLevelChange={setLevel} />
+              </div>
+              <button type="button" className="btn btn-outline sm:mt-6" disabled={!comboReady || aiBusy !== null} aria-busy={aiBusy === "topics"} onClick={() => void suggestTopics()}>
+                {aiBusy === "topics" ? "Pensando temas…" : <><Sparkles aria-hidden className="inline size-4 align-[-0.125em]" /> Sugerir más temas con IA</>}
+              </button>
+            </div>
             {/* [2026-10-19]: el tema en el idioma elegido, con IPA, audio y traducción (se ve antes de guardar) */}
             {/* [Pronunciación · 2026-10-23 · 4.º pase]: el tema es un fonema IPA → se muestra CUÁNDO se aplica (grafías + regla) en lugar de traducir el tema */}
             {kind === "pronunciation" && phoneme ? (
@@ -672,15 +814,12 @@ export function CurriculumItemForm({ initial, initialGroup, canAdmin = false, ow
               onChange={setSkill}
               placeholder="Elige…"
               options={SKILLS.map((s) => ({ value: s, label: SKILL_LABEL[s] }))}
-              hint={meta.skill ? `Sugerida para «${meta.label}».` : "Leer, escuchar, hablar, escribir…"}
+              hint={meta.skill ? `Sugerida para «${meta.label}».` : undefined} /* [2026-11-27]: sin «Leer, escuchar, hablar, escribir…» (pedido del usuario) */
               invalid={triedSubmit && !skill}
             />
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <button type="button" className="btn btn-outline" disabled={!comboReady || aiBusy !== null} aria-busy={aiBusy === "topics"} onClick={() => void suggestTopics()}>
-            {aiBusy === "topics" ? "Pensando temas…" : <><Sparkles aria-hidden className="inline size-4 align-[-0.125em]" /> Sugerir más temas con IA</>}
-          </button>
           {aiTopicsFresh.length > 0 && (
             <span role="status" className="text-[11px] text-muted-foreground">
               {aiTopicsFresh.length} tema{aiTopicsFresh.length === 1 ? "" : "s"} de la IA en la lista (grupo «<Sparkles aria-hidden className="inline size-4 align-[-0.125em]" /> Sugeridos por la IA»).
@@ -712,16 +851,19 @@ export function CurriculumItemForm({ initial, initialGroup, canAdmin = false, ow
           // [Elección inicial · 2026-10-23 · 4.º pase]: primero CUÁNTOS, luego tres tarjetas iguales en rejilla (IA · a mano · importar)
           // — antes botones, enlace, plantilla y avisos iban mezclados en una sola fila que se partía sin orden
           <div className="space-y-4">
-            <CountInput id="count-choose" value={count} onChange={setCount} />
+            <div className="flex flex-wrap items-end gap-4">
+              <CountInput id="count-choose" value={count} onChange={setCount} max={kind === "grammar_rule" ? GRAMMAR_MAX_TABLES : undefined} label={kind === "grammar_rule" ? "¿Cuántas tablas de ejemplos?" : undefined} /* [2026-11-25]: N = N tablas (afirmativa · negativa · pregunta) */ />
+              {kind === "exercise" && <ExerciseTypeSelect id="exercise-type-choose" value={exerciseTypes} onChange={setExerciseTypes} />}
+            </div>
             <div className="grid gap-3 md:grid-cols-3">
-              <ChoiceCard icon={<Sparkles className="size-4" />} title="Generar con IA" hint={canGenerate || aiBusy ? `Crea ${count === 1 ? "el elemento" : `${count} elementos distintos`} en ${languageLabel}; luego los revisas antes de guardar.` : "Para generar con IA, primero completa idioma, nivel y tema."}>
+              <ChoiceCard icon={<Sparkles className="size-4" />} title="Generar con IA" hint={canGenerate || aiBusy ? (kind === "grammar_rule" ? `Crea la regla con ${count} ${count === 1 ? "tabla" : "tablas"} de ejemplos en ${languageLabel} (cada una: afirmativa, negativa y pregunta con respuesta corta y larga); luego la revisas antes de guardar.` : `Crea ${count === 1 ? "el elemento" : `${count} elementos distintos`} en ${languageLabel}; luego los revisas antes de guardar.`) : "Para generar con IA, primero completa idioma, nivel y tema."}>
                 <button type="button" className="btn btn-primary h-10 w-full" disabled={!canGenerate} aria-busy={aiBusy === "content"} onClick={() => void generateContent()}>
                   {/* [2026-11-16]: texto corto «Generar» (el número ya está en «¿Cuántos?») */}
                   {aiBusy === "content" || aiProgress ? generatingLabel : "Generar"}
                 </button>
               </ChoiceCard>
               <ChoiceCard icon={<PenLine className="size-4" />} title="Escribir a mano" hint="Llenas tú los campos de cada elemento, con vista previa al lado.">
-                <button type="button" className="btn btn-outline h-10 w-full" onClick={() => addManual(count)}>
+                <button type="button" className="btn btn-outline h-10 w-full" onClick={() => addManual(kind === "grammar_rule" ? 1 : count)}>
                   Escribir
                 </button>
               </ChoiceCard>
@@ -744,22 +886,56 @@ export function CurriculumItemForm({ initial, initialGroup, canAdmin = false, ow
                     </h3>
                     {isGroup && !entry.itemId && <span className="badge bg-tone-brand-soft text-tone-brand">Nuevo</span>}
                     {/* [2026-11-13]: nuevos → se quitan del formulario; existentes (modo tema, ADMIN) → DELETE /curriculum/:id tras confirmar | icono sin texto (mismo botón que Actividades) */}
+                    {/* [2026-11-26]: «Regenerar con IA» junto a «Eliminar» (icono + tooltip nativo + nombre accesible) */}
+                    <span className="ml-auto flex items-center gap-1">
+                    {(canGenerate || regenerating === entry.uid) && (
+                      <button type="button" onClick={() => void regenerateEntry(entry)} disabled={regenerating !== null} aria-busy={regenerating === entry.uid} aria-label={`Regenerar con IA: elemento ${i + 1}`} title="Regenerar con IA" className="btn btn-ghost btn-sm size-8 shrink-0 px-0!">
+                        <RefreshCw aria-hidden className={`size-4 ${regenerating === entry.uid ? "animate-spin" : ""}`} />
+                      </button>
+                    )}
                     {!isEdit && (!entry.itemId || (canAdmin && entries.length > 1)) && (
                       <button type="button" onClick={() => void deleteEntry(entry)} disabled={deleting === entry.uid} aria-busy={deleting === entry.uid} aria-label={`${entry.itemId ? "Eliminar" : "Quitar"} elemento ${i + 1}`} title={entry.itemId ? "Eliminar" : "Quitar"} className="btn btn-ghost btn-sm size-8 shrink-0 px-0! text-tone-danger">
                         <Trash2 aria-hidden className="size-4" />
                       </button>
                     )}
+                    </span>
                   </header>
                 )}
-                <div className="grid gap-5 lg:grid-cols-[1fr_18rem]">
-                  <ContentEditor kind={kind} language={language} value={entry.content as unknown as ContentByKind[typeof kind]} onChange={(v) => updateEntry(entry.uid, v as unknown as Record<string, unknown>)} />
-                  <aside aria-label={`Vista previa del elemento ${i + 1}`} className="h-fit rounded-xl border border-dashed border-tone-brand-line bg-muted p-4">
-                    <p className="mb-2 type-meta font-bold uppercase tracking-wider text-muted-foreground">Así lo verá el estudiante</p>
-                    <ResourcePreview kind={kind} content={entry.content} language={language || undefined} />
-                  </aside>
+                {/* [2026-11-24]: la regla gramatical (ficha ancha con tabla) muestra su vista previa DEBAJO a todo el ancho → no se desborda en la columna de 18rem */}
+                {/* [2026-11-27 · pedido del usuario]: Pronunciación muestra su fila de la tabla «Cuándo se usa» (diseño del detalle) a todo el ancho → sin el diseño antiguo de ficha */}
+                <div className={`grid gap-5 ${kind === "grammar_rule" || kind === "pronunciation" ? "" : "lg:grid-cols-[1fr_18rem]"}`}>
+                  <ContentEditor kind={kind} language={language} value={entry.content as unknown as ContentByKind[typeof kind]} onChange={(v) => onEntryChange(entry, v as unknown as Record<string, unknown>)} />
+                  {/* [2026-11-27 · pedido del usuario «se ve desordenado»]: Pronunciación NO repite una vista previa por elemento → una sola vista previa abajo, en el MISMO orden que «Ver detalle» */}
+                  {kind !== "pronunciation" && (
+                    <aside aria-label={`Vista previa del elemento ${i + 1}`} className="h-fit min-w-0 overflow-x-auto rounded-xl border border-dashed border-tone-brand-line bg-muted p-4">
+                      <p className="mb-2 type-meta font-bold uppercase tracking-wider text-muted-foreground">Así lo verá el estudiante</p>
+                      <ResourcePreview kind={kind} content={entry.content} language={language || undefined} />
+                    </aside>
+                  )}
                 </div>
               </article>
             ))}
+            {/* [2026-11-27 · pedido del usuario «debe tener toda la estructura y diseño como está en Ver detalle»]: Pronunciación de un sonido del alfabeto →
+                la MISMA ficha del fonema (PhonemeSheet) con los elementos del formulario en «Cuándo se usa», tal como la verá el estudiante */}
+            {kind === "pronunciation" && language && entries.length > 0 && (
+              <section aria-label="Vista previa de la ficha completa" className="space-y-2 rounded-xl border border-dashed border-tone-brand-line bg-muted p-4">
+                <p className="type-meta font-bold uppercase tracking-wider text-muted-foreground">Así lo verá el estudiante</p>
+                {sheet ? (
+                  // Mismos slots que /admin/curriculum/tema (Ver detalle): boca, «Practica» con los ejemplos de los elementos y tabla «Cuándo se usa» | [Principio]: DRY
+                  <PhonemeSheet
+                    language={language}
+                    topic={sheet.topic}
+                    phoneme={sheet.phoneme}
+                    contents={soundContents}
+                    mouthMedia={entries.map((x) => (x.content as { mouthMedia?: string }).mouthMedia).find(Boolean)}
+                    practice={entries.flatMap((x) => ((x.content as unknown as PronunciationContent).examples ?? []).map((e) => ({ text: e.text, ipa: e.ipa, kind: "Ficha del docente", translationEs: e.translationEs })))}
+                    items={<PronunciationItemsTable items={entries.map((x) => ({ id: x.uid, language, content: x.content }))} />}
+                  />
+                ) : (
+                  <PronunciationItemsTable items={entries.map((x) => ({ id: x.uid, language, content: x.content }))} />
+                )}
+              </section>
+            )}
 
             {/* [Más elementos]: añadir a mano o generar más con IA (alta) · volver a generar (edición) */}
             {isEdit ? (
@@ -771,7 +947,10 @@ export function CurriculumItemForm({ initial, initialGroup, canAdmin = false, ow
             ) : (
               // [Más elementos · 2026-10-23 · 4.º pase]: cantidad arriba; acciones en una fila; importar (archivo, enlace, plantilla) en su propia fila
               <div className="space-y-3 rounded-xl border border-dashed border-border p-4">
-                <CountInput id="count-more" value={count} onChange={setCount} />
+                <div className="flex flex-wrap items-end gap-4">
+                  <CountInput id="count-more" value={count} onChange={setCount} max={kind === "grammar_rule" ? GRAMMAR_MAX_TABLES : undefined} />
+                  {kind === "exercise" && <ExerciseTypeSelect id="exercise-type-more" value={exerciseTypes} onChange={setExerciseTypes} />}
+                </div>
                 <div className="flex flex-wrap gap-2">
                   <button type="button" className="btn btn-outline" disabled={!canGenerate} aria-busy={aiBusy === "content"} onClick={() => void generateContent({ force: true, append: true })}>
                     {aiBusy === "content" || aiProgress ? generatingLabel : <><Sparkles aria-hidden className="inline size-4 align-[-0.125em]" /> {`Generar ${count} más con IA`}</>}

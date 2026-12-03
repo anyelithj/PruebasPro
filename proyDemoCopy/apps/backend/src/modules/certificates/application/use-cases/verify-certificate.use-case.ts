@@ -9,6 +9,7 @@ import {
 } from '../../../courses/domain/interfaces/course.repository.interface';
 import { VerifyCertificateHashUseCase } from '../../../web3/application/use-cases/verify-certificate-hash.use-case';
 import { Certificate } from '../../domain/entities/certificate.entity';
+import { hasEncryptDictionary } from '../../domain/pdf-permissions'; // [2026-11-24]: ¿el diploma guardado lleva permisos?
 import {
   COURSE_GROUP_LANGUAGE,
   type CourseGroup,
@@ -33,6 +34,10 @@ export interface PublicCertificate {
     confirmations: number;
   } | null;
   revokeReason: string | null;
+  sizeBytes: number; // [2026-11-25 · «Integridad del documento» en la verificación pública]: formato y tamaño del PDF (metadato no sensible)
+  hours: number | null; // [2026-11-26]: horas lectivas acreditadas (dato público del diploma)
+  skills: Certificate['skills']; // [2026-11-26 · RF-159]: desglose por destreza del certificado de nivel (null en los demás)
+  avatarConfig: Record<string, unknown> | null; // [2026-11-25]: avatar del titular SOLO si él lo permitió (showOnCredential); nunca va en el PDF
 }
 
 @Injectable()
@@ -73,6 +78,13 @@ export class VerifyCertificateUseCase {
     return certificateQrSvg(qrTarget(cert), cert.cefrLevel); // [Caso E]: la MISMA URL que lleva el QR del PDF
   }
 
+  // [publicAvatar · 2026-11-25]: avatar del titular si activó «mostrar en mi credencial» | consulta parametrizada (sin inyección SQL) | null = no lo comparte
+  private async publicAvatar(userId: string | null): Promise<Record<string, unknown> | null> {
+    if (!userId) return null;
+    const [row] = await this.certificates.query<{ avatar: Record<string, unknown> | null }[]>(`SELECT avatar_config AS avatar FROM users WHERE id = $1`, [userId]);
+    return row?.avatar && row.avatar.showOnCredential === true ? row.avatar : null;
+  }
+
   // [toPublic]: si está anclado, la cadena manda — un PDF alterado o una transacción ajena dan `onchainValid: false`
   private async toPublic(c: Certificate): Promise<PublicCertificate> {
     const chain = c.anchorTxHash
@@ -97,6 +109,10 @@ export class VerifyCertificateUseCase {
           }
         : null,
       revokeReason: c.revokeReason,
+      sizeBytes: c.sizeBytes,
+      hours: c.hours ?? null,
+      skills: c.skills ?? null,
+      avatarConfig: await this.publicAvatar(c.userId),
     };
   }
 }
@@ -183,6 +199,29 @@ export class ListMyCertificatesUseCase {
 // [ListIssuedCertificates · 2026-11-06]: Gestión → Certificados — últimos emitidos (búsqueda por código, nombre o curso) | ADMIN: todos · docente: los de sus cursos
 @Injectable()
 export class GetCertificatePdfUseCase {
+  // [protected · 2026-11-24 · «Permisos del PDF»]: lee solo el final del archivo (tráiler, ≤ 4 KB) y mira si lleva /Encrypt → permisos aplicados de verdad a ESE diploma
+  async isProtected(id: string): Promise<boolean> {
+    return this.protectedFile(await this.certificates.findOneBy({ id }));
+  }
+
+  // [isProtectedByCode · 2026-11-25]: lo mismo por código público → «Permisos del PDF» en /certificados/verificar (sin exponer el id interno)
+  async isProtectedByCode(code: string): Promise<boolean> {
+    return this.protectedFile(await this.certificates.findOneBy({ code: code.trim().toUpperCase() }));
+  }
+
+  // [protectedFile]: lee el tráiler del archivo y busca /Encrypt | [Principio]: DRY (por id y por código)
+  private async protectedFile(c: Certificate | null): Promise<boolean> {
+    if (!c || !c.sizeBytes) return false;
+    try {
+      const stream = await this.store.open(c.objectKey, { start: Math.max(0, c.sizeBytes - 4096), end: c.sizeBytes - 1 });
+      const chunks: Buffer[] = [];
+      for await (const chunk of stream) chunks.push(Buffer.from(chunk as Buffer)); // `for await` (ES2018): lee el flujo de Node
+      return hasEncryptDictionary(Buffer.concat(chunks));
+    } catch {
+      return false; // Sin archivo legible → no se afirma que esté protegido
+    }
+  }
+
   constructor(
     @InjectRepository(Certificate)
     private readonly certificates: Repository<Certificate>,
@@ -193,6 +232,7 @@ export class GetCertificatePdfUseCase {
   async execute(
     userId: string | null, // null = personal autorizado (el controlador ya validó el alcance)
     id: string,
+    inline = false, // [2026-11-24]: visor de Gestión → la URL firmada (S3/R2) también se sirve «inline» (antes siempre «attachment» → el navegador descargaba)
   ): Promise<{ filename: string; source: RangedSource }> {
     const c = await this.certificates.findOneBy(
       userId ? { id, userId } : { id },
@@ -209,7 +249,7 @@ export class GetCertificatePdfUseCase {
         signedUrl: await this.store.signedUrl(key, {
           filename,
           contentType: 'application/pdf',
-          disposition: 'attachment',
+          disposition: inline ? 'inline' : 'attachment',
         }),
       },
     };

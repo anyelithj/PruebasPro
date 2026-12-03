@@ -52,7 +52,9 @@ export class DialogueAgentFacade {
       this.turns.set(r.turns);
       this.vocabularyUsed.set([]);
       this.noVoice.set(!this.speech.hasVoice(language));
-      this.say(r.turns.length - 1);
+      // [2026-11-29 · «al cargar se reproduce el diálogo de inmediato; debe tener un botón para iniciar el audio»]: el saludo ya NO suena solo
+      //   → el alumno pulsa «Escuchar a Aula» (autoplay sin gesto también lo bloquean los navegadores) | [Principio]: control del usuario (WCAG 1.4.2)
+      this.state.set('idle');
       return true;
     } catch (err) {
       this.fail(err);
@@ -123,6 +125,14 @@ export class DialogueAgentFacade {
     if (!blob?.size) return;
     this.localRecordings.set(turnId, URL.createObjectURL(blob)); // `URL.createObjectURL` (Web API): reproducible con <audio> sin red
     this.turns.update((ts) => ts.map((x) => (x.id === turnId ? { ...x, audioKey: 'local' } : x)));
+  }
+
+  // [stopVoice · 2026-11-29]: corta la voz de Aula (botón «Detener audio») | [Principio]: SRP
+  stopVoice(): void {
+    this.voice.stop();
+    this.lipSync.detach();
+    this.speakingIndex.set(null);
+    if (this.state() === 'speaking') this.state.set('idle');
   }
 
   listening(): void {

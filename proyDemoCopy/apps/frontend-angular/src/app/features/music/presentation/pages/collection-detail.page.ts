@@ -51,10 +51,12 @@ import { SongCardComponent } from '../components/song-card.component';
                   <aula-song-card
                     [title]="s.title"
                     [artist]="s.artist"
-                    [languageName]="i18n.languageName(s.language)"
+                    [language]="s.language"
                     [level]="s.level"
                     [licenseLabel]="license(s)"
                     [link]="['/musica/cancion', s.id]"
+                  [songId]="s.id"
+                  [karaokeLabel]="i18n.t().music.player.modeKaraoke"
                     [actionLabel]="tx.listen"
                   />
                 </li>

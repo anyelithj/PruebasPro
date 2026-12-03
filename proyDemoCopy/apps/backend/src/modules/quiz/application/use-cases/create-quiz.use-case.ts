@@ -1,3 +1,4 @@
+import { QUIZ_PUBLISHED_EVENT, type QuizPublishedEvent } from '../../domain/events/quiz-published.event'; // [2026-11-26]
 import { BadRequestException, ConflictException, Inject, Injectable, Logger } from '@nestjs/common';
 import { examMinutes, PASS_SCORE } from '../../domain/exam-rules';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -92,6 +93,9 @@ export class CreateQuizUseCase {
       QUIZ_CREATED_EVENT,
       new QuizCreatedEvent(quiz.id, quiz.authorId, quiz.title),
     );
+    // [2026-11-26 · Notificaciones automáticas]: creado ya publicado → aviso «Nuevo examen» a sus destinatarios
+    if (quiz.isPublished)
+      this.events.emit(QUIZ_PUBLISHED_EVENT, { quizId: quiz.id, title: quiz.title, kind: quiz.kind, courseId: quiz.courseId ?? null } satisfies QuizPublishedEvent);
     this.logger.log(
       `Quiz created: ${quiz.id} by ${authorId} (lang=${quizLanguage})`,
     );

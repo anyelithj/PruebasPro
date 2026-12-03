@@ -39,3 +39,21 @@ export class ArchiveFaqUseCase {
     return { archived: true };
   }
 }
+
+// [DeleteFaqUseCase · 2026-11-22 · Gestión → Soporte y Guía]: borrado DEFINITIVO (el ADMIN confirma en un diálogo) + índice del Agente Guía reconstruido
+// [Patrón]: Use Case (Command) | [Principio]: SRP (archivar ≠ eliminar) | [Paradigma]: POO + async/await
+@Injectable()
+export class DeleteFaqUseCase {
+  constructor(
+    @InjectRepository(Faq) private readonly faqs: Repository<Faq>,
+    private readonly sync: FaqIndexSync,
+  ) {}
+
+  async execute(id: string, token: string): Promise<{ deleted: true }> {
+    const { affected } = await this.faqs.delete({ id }); // `delete` (TypeORM Repository): DELETE … WHERE id = $1
+    if (!affected)
+      throw new NotFoundException('Pregunta frecuente no encontrada');
+    await this.sync.execute(token);
+    return { deleted: true };
+  }
+}

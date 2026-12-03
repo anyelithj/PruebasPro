@@ -4,9 +4,9 @@ import { I18nService } from '@core/i18n/i18n.service';
 import { IconComponent } from '@shared/ui/atoms/icon/icon.component';
 import { DropdownComponent } from '@shared/ui/molecules/dropdown/dropdown.component';
 import { NotificationsFacade } from '../../application/notifications.facade';
-import { isInternalHref } from '../../domain/models/notifications';
+import { isInternalHref, plainText } from '../../domain/models/notifications';
 import { NOTIFICATIONS_PROVIDERS } from '../../notifications.providers';
-// [NotificationsMenuComponent]: campana del topbar con panel desplegable — réplica de NotificationsMenu de PortalTopbar.tsx (mismos textos del diccionario de Next.js, contador, lista y «marcar todas») | [Patrón]: Container autónomo (trae sus providers) + Observer (SSE en vivo) | [Principio]: SRP + DRY (misma fachada que la bandeja /notificaciones) | [Paradigma]: Reactivo
+// [NotificationsMenuComponent]: campana del topbar con panel desplegable — réplica de NotificationsMenu de PortalTopbar.tsx (mismos textos del diccionario de Next.js, contador, lista, «marcar todas» y marcar leído al pulsar un aviso · RF-152) | [Patrón]: Container autónomo (trae sus providers) + Observer (SSE en vivo) | [Principio]: SRP + DRY (misma fachada que la bandeja /notificaciones) | [Paradigma]: Reactivo
 // [Uso]: el AppComponent la proyecta dentro de <aula-portal-topbar> → shared no importa funcionalidades (DIP)
 
 @Component({
@@ -44,16 +44,17 @@ import { NOTIFICATIONS_PROVIDERS } from '../../notifications.providers';
                   }
                   {{ n.title }}
                 </span>
-                <span class="mt-0.5 block text-[11px] text-muted-foreground">{{ n.body }}</span>
+                <span class="mt-0.5 block text-[11px] text-muted-foreground">{{ plain(n.body) }}</span>
                 <!-- \`toLocaleString\` (ECMA-402): fecha en el formato del idioma activo -->
                 <time [attr.datetime]="n.createdAt" class="mt-1 block text-[10px] text-muted-foreground">{{ date(n.createdAt) }}</time>
               </ng-template>
               @let href = n.payload?.href;
               @if (isInternalHref(href)) {
                 <!-- href (no routerLink): el destino puede ser de Next.js o de Angular; mismo origen | [Seguridad]: solo rutas internas -->
-                <a [href]="href" (click)="dd.close()" class="block px-4 py-2.5 text-foreground hover:bg-muted"><ng-container [ngTemplateOutlet]="body" /></a>
+                <a [href]="href" (click)="facade.markRead(n.id); dd.close()" class="block px-4 py-2.5 text-foreground hover:bg-muted"><ng-container [ngTemplateOutlet]="body" /></a>
               } @else {
-                <div class="px-4 py-2.5"><ng-container [ngTemplateOutlet]="body" /></div>
+                <!-- [RF-152]: sin destino → botón que solo marca como leído (igual que PortalTopbar.tsx) · markRead ignora los ya leídos -->
+                <button type="button" (click)="facade.markRead(n.id)" class="block w-full px-4 py-2.5 text-left text-foreground hover:bg-muted"><ng-container [ngTemplateOutlet]="body" /></button>
               }
             </li>
           }
@@ -64,6 +65,7 @@ import { NOTIFICATIONS_PROVIDERS } from '../../notifications.providers';
   `,
 })
 export class NotificationsMenuComponent {
+  protected readonly plain = plainText; // [2026-11-30]: mensaje del RTE sin marcas de Markdown en la campana
   protected readonly i18n = inject(I18nService);
   protected readonly facade = inject(NotificationsFacade);
   protected readonly isInternalHref = isInternalHref;

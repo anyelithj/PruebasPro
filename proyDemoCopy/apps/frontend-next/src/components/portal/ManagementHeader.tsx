@@ -1,5 +1,5 @@
 import Link from "next/link"; // [Next.js]: navegación cliente con prefetch; las pestañas son enlaces reales (funcionan sin JS)
-import { Award, FileText, Gamepad2, Library, NotebookText, Users, type LucideIcon } from "lucide-react"; // [2026-10-23]: iconos SVG uniformes (mismo set que el menú lateral)
+import { Award, BellRing, CircleHelp, FileText, Gamepad2, Library, NotebookText, Users, type LucideIcon } from "lucide-react"; // [2026-10-23]: iconos SVG uniformes (mismo set que el menú lateral)
 import { cn } from "@/lib/utils";
 import { getServerDictionary } from "@/lib/i18n-server";
 import type { PortalRole } from "./portal-role";
@@ -7,10 +7,10 @@ import type { PortalRole } from "./portal-role";
 // [Tecnología]: React Server Component asíncrono → lee el idioma en el servidor, sin JavaScript en el cliente
 
 // `export type` (TS union literal): pestañas posibles de Gestión
-export type ManagementTab = "users" | "exams" | "courses" | "content" | "activities" | "certificates";
+export type ManagementTab = "users" | "exams" | "courses" | "content" | "activities" | "certificates" | "support" | "announcements"; // [2026-11-22]: support = Soporte y Guía (FAQ) · [2026-11-23]: announcements = Avisos
 
 // [TAB_ICON · 2026-10-23]: un icono por pestaña (antes solo texto) | `Readonly<Record<…>>` (TS)
-const TAB_ICON: Readonly<Record<ManagementTab, LucideIcon>> = { users: Users, exams: FileText, courses: Library, content: NotebookText, activities: Gamepad2, certificates: Award };
+const TAB_ICON: Readonly<Record<ManagementTab, LucideIcon>> = { users: Users, exams: FileText, courses: Library, content: NotebookText, activities: Gamepad2, certificates: Award, support: CircleHelp, announcements: BellRing };
 
 interface TabDef {
   key: ManagementTab; // Clave de traducción y de pestaña activa
@@ -26,6 +26,8 @@ const TABS_BY_ROLE: Readonly<Record<"admin" | "docente", ReadonlyArray<TabDef>>>
     { key: "content", href: "/admin/curriculum" },
     { key: "activities", href: "/admin/activities" }, // [2026-10-19]: administrar juegos, práctica, música, diálogos y poliglota
     { key: "certificates", href: "/admin/certificados" }, // [2026-11-06]: exámenes finales de los cursos y certificados emitidos
+    { key: "support", href: "/admin/soporte" }, // [2026-11-22]: preguntas frecuentes de Ayuda (crear, editar, publicar/archivar, eliminar) · solo ADMIN (NestJS @Roles(ADMIN))
+    { key: "announcements", href: "/admin/notificaciones" }, // [2026-11-23]: notificaciones manuales de la campana (crear, ver, editar, eliminar) · solo ADMIN
   ],
   docente: [
     { key: "exams", href: "/teacher/quizzes" },

@@ -8,6 +8,7 @@ export interface LineTiming {
   start: number | null;
   end: number | null;
   confidence: number; // 0–1: proporción de palabras de la línea reconocidas en el audio
+  words?: [number, number][] | null; // [2026-11-22 · karaoke]: (inicio, fin) por palabra como fracción 0–1 de la línea
 }
 export interface AlignmentResult {
   lines: LineTiming[];

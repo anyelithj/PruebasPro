@@ -22,6 +22,7 @@ import { RateGuideAnswerUseCase } from './application/use-cases/rate-guide-answe
 import { ReindexManualUseCase } from './application/use-cases/reindex-manual.use-case';
 import {
   ArchiveFaqUseCase,
+  DeleteFaqUseCase,
   UpdateFaqUseCase,
 } from './application/use-cases/update-faq.use-case';
 import { Faq } from './domain/entities/faq.entity';
@@ -42,6 +43,7 @@ import { ManualArticlesController } from './presentation/manual-articles.control
     GetFaqUseCase,
     UpdateFaqUseCase,
     ArchiveFaqUseCase,
+    DeleteFaqUseCase,
     ReindexManualUseCase,
     ListManualUseCase,
     GetManualArticleUseCase,

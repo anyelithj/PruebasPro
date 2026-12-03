@@ -141,7 +141,8 @@ export function LanguageChecks({ value, onChange }: { value: string[]; onChange:
 }
 
 // [2026-11-11 · Poliglota]: `languages` presente → multiselect de idiomas (?idiomas=en,fr…) en lugar del <select> de un idioma
-export function ActivityLangLevel({ language, level, languages }: { language: string; level: string; languages?: string[] }) {
+// [2026-11-27 · pedido del usuario]: `showLevel={false}` en Canción y Lectura → sin campo de nivel al crear: NestJS lo estima del texto/letra (LevelClassifier) y se edita después
+export function ActivityLangLevel({ language, level, languages, showLevel = true }: { language: string; level: string; languages?: string[]; showLevel?: boolean }) {
   const router = useRouter();
   const params = useSearchParams();
   // [2026-11-16 · RF-148]: al CREAR el nivel no se elige: lo asigna el tema o se estima del texto · solo con tema libre (?libre=1) se habilita
@@ -156,7 +157,8 @@ export function ActivityLangLevel({ language, level, languages }: { language: st
   };
 
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
+    // [2026-11-27 · pedido del usuario «espacios en blanco»]: sin nivel → una sola columna (antes media fila vacía) y el padre lo coloca junto al campo siguiente
+    <div className={showLevel ? "grid gap-3 sm:grid-cols-2" : "min-w-0"}>
       {languages ? (
         <LanguageChecks value={languages} onChange={(v) => set("idiomas", v.join(","))} />
       ) : (
@@ -174,6 +176,7 @@ export function ActivityLangLevel({ language, level, languages }: { language: st
         </select>
       </div>
       )}
+      {showLevel && (
       <div>
         <label htmlFor="act-level" className="mb-1 block text-xs font-semibold text-muted-foreground">
           Nivel del estudiante <span className="req" aria-hidden>*</span>
@@ -188,10 +191,11 @@ export function ActivityLangLevel({ language, level, languages }: { language: st
         </select>
         <p id="act-level-hint" className="mt-1 type-meta text-muted-foreground">
           {locked
-            ? "Lo fija el tema del catálogo; en lecturas, canciones y diálogos se estima del texto al guardar. Podrás cambiarlo al editar."
+            ? "Se asigna solo al elegir el tema (paso 3). Podrás cambiarlo al editar." // [2026-11-27]: mismo texto que «Crear recurso» (pedido del usuario)
             : "Tema libre: elige el nivel."}
         </p>
       </div>
+      )}
     </div>
   );
 }

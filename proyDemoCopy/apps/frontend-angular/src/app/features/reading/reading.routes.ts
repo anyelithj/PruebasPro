@@ -6,6 +6,7 @@ import { ReadingHttpRepository } from './infrastructure/reading.http-repository'
 import { BooksFacade } from './application/books.facade';
 import { BooksRepository } from './domain/books.repository.port';
 import { BooksHttpRepository } from './infrastructure/books.http-repository';
+import { IPA_TEXT_PROVIDERS } from '@features/vocabulary/ipa-text.providers'; // [2026-11-24]: IPA por línea en el índice de los libros
 // [Rutas Reading · Lectura · 2026-10-25]: /lectura (lista con filtros) y /lectura/:id (lector) — lazy y con sesión; crear/editar viven en Gestión de Next.js | [Patrón]: Composition Root por funcionalidad (puerto → adaptador) | [Principio]: DIP + mínimo privilegio
 
 export const READING_ROUTES: Routes = [
@@ -17,6 +18,7 @@ export const READING_ROUTES: Routes = [
       ReadingFacade,
       { provide: BooksRepository, useClass: BooksHttpRepository }, // [2026-11-14 · Libros]
       BooksFacade,
+      ...IPA_TEXT_PROVIDERS, // `...` (ES2015): puerto del vocabulario + caché de IPA compartida
     ],
     children: [
       {

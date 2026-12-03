@@ -18,19 +18,22 @@ from pydantic import ValidationError
 from src.modules.feedback.infrastructure.clients.ollama_client import OllamaClient
 from src.modules.own_llm.application.schemas.writing_response import CorrectionDraft
 from src.modules.own_llm.domain.correction_diff import MAX_FINDINGS, _classify, diff_findings, explain, explain_caps, explain_es, merge_findings
-from src.modules.own_llm.domain.rules import RuleContext, apply_findings, finalize, plausible, rule_findings, without_overlaps
+from src.modules.own_llm.domain.rules import RuleContext, accepts_llm_finding, apply_findings, finalize, rule_findings, without_overlaps
 from src.modules.own_llm.domain.writing_finding import WritingErrorType as ErrorType
 from src.modules.own_llm.domain.writing_finding import WritingFinding
+from src.modules.model_router.application.fallback_chain import run_chain
+from src.modules.model_router.domain.router import ModelRouter
+from src.modules.model_router.infrastructure.routing_config import get_model_router
 from src.shared.config.settings import get_settings
-from src.modules.own_llm.application.schemas.writing_request import OWN_MODEL_LANGUAGES
+from src.shared.domain.languages import NAME_EN, Task
 from src.shared.domain.error_finding import ErrorFinding
+from src.shared.domain.fallback import FallbackReason, RejectedOutput
+from src.shared.domain.output_language import in_other_language
 from src.shared.domain.language_detect import detect_language
 from src.shared.exceptions.custom_errors import ModelInferenceError
 
 logger = logging.getLogger("ai-service.own-llm")
 
-# Nombre del idioma dentro del prompt (alcance en writing_request.py) | [Patrón]: Lookup Table
-LANGUAGE_NAME = {"en": "English", "fr": "French", "de": "German", "es": "Spanish", "pt": "Portuguese", "zh": "Mandarin Chinese", "ru": "Russian"}
 # [Sin espacios entre palabras]: en chino no hay límites de palabra → el fragmento se busca tal cual
 NO_WORD_BOUNDARIES = frozenset({"zh"})
 
@@ -62,13 +65,16 @@ SYSTEM_PROMPT = (
     "Mark only real errors for the given CEFR level; if the text is correct return an empty findings list. "
     # [Bug 2026-10-19]: con inglés elegido, «helo» se «corregía» a «hola» → la corrección SIEMPRE en el idioma indicado; solo las explicaciones van en español
     "The student writes in the given Language: every 'correction' and the 'corrected_text' MUST stay in that Language "
-    "(fix the spelling, e.g. English 'helo' -> 'hello'); NEVER translate the student's text into Spanish."
+    "(fix the spelling, e.g. English 'helo' -> 'hello'); NEVER translate the student's text into Spanish. "
+    # [Fix 2026-11-25 · «explica el término en español 'ocurrir'»]: dentro de la explicación las palabras citadas van TAL CUAL en el idioma del texto
+    "Inside every explanation_es quote the student's words and the corrected words EXACTLY as written in that Language "
+    "(e.g. 'make' -> 'conduct'), never translated into Spanish."
 )
 
 
 def build_prompt(text: str, language: str, level: str, context: str | None = None) -> str:
     """Prompt de usuario (función pura) | [Principio]: DRY — lo importan training/ y tests/evaluation/."""
-    name = LANGUAGE_NAME.get(language, language)
+    name = NAME_EN.get(language, language)
     # [2026-11-11 · «my niece is Laura» ante «What's your name?»]: con la pregunta del diálogo, lo que no encaja también se corrige
     ctx = (
         f'The student is answering this question in a conversation: "{context}". If a word does not fit the meaning of the answer '
@@ -111,6 +117,23 @@ _MIN_NOT_SPANISH = 0.6  # Confianza mínima para decidir que una explicación NO
 _MENTIONS_ENGLISH = re.compile(r"\bingl[eé]s\b|['‘’«\"]I['’»\"]|\bI am\b|\bI'm\b")  # Sin IGNORECASE: «si amas» no es «I am»
 
 
+_QUOTED = re.compile(r"['‘«\"]([^'’»\"]{1,40})['’»\"]")  # Fragmentos citados en la explicación ('x', «x», "x")
+
+
+def translated_quotes(f: ErrorFinding, language: str) -> bool:
+    """[Fix 2026-11-25 · «El verbo 'ocurrir' debe ser 'ocurrir'»]: el LLM tradujo al español las palabras del alumno → la explicación no sirve.
+
+    Señal: texto en otro idioma y la explicación cita NINGUNO de los fragmentos reales (original/corrección) pero sí repite el mismo
+    término citado como «error» y «corrección» ('x' debe ser 'x'). [Paradigma]: función pura | ponytail: heurística; detector de idioma por cita si hace falta.
+    """
+    if language == "es":
+        return False
+    quotes = [q.strip().casefold() for q in _QUOTED.findall(f.explanation_es)]
+    real = f"{f.original} {f.correction}".casefold()
+    cites_real = any(q and q in real for q in quotes)
+    return len(quotes) >= 2 and not cites_real and len(set(quotes)) < len(quotes)
+
+
 def ensure_spanish(findings: Sequence[ErrorFinding], text: str, language: str = "en") -> list[ErrorFinding]:
     """[Fix 2026-10-28]: la explicación de cada hallazgo SIEMPRE en español → si el LLM la escribió en otro idioma se sustituye por la genérica.
 
@@ -131,7 +154,7 @@ def ensure_spanish(findings: Sequence[ErrorFinding], text: str, language: str = 
         d = detect_language(f.explanation_es)
         foreign = d.language != "es" and d.method != "default" and d.confidence >= _MIN_NOT_SPANISH
         wrong_lang = language != "en" and _MENTIONS_ENGLISH.search(f.explanation_es) is not None
-        if (foreign or wrong_lang) and f.start is not None:
+        if (foreign or wrong_lang or translated_quotes(f, language)) and f.start is not None:
             out.append(f.model_copy(update={"explanation_es": explain(ErrorType(f.type), text, f.start, f.original, f.correction)}))
         else:
             out.append(f.model_copy(update={"explanation_es": explain_es(f)}) if foreign else f)
@@ -154,16 +177,41 @@ def complete_corrected(text: str, corrected: str, findings: Sequence[ErrorFindin
     return out
 
 
+def _same_text(a: str, b: str) -> bool:
+    return " ".join(a.split()) == " ".join(b.split())
+
+
+def contradictory(text: str, draft: CorrectionDraft) -> bool:
+    """[Paso 4 · señal «contradictoria» en /correct, que no tiene veredicto]: lista errores reales pero `corrected_text` es el texto
+    original sin ningún cambio. Función pura.
+
+    NO cuenta como contradicción lo inverso (texto corregido distinto con la lista vacía): desde 2026-10-27 el diff recupera lo que el
+    modelo corrigió sin listar (comas, mayúsculas…) y esa corrección es útil; tampoco un `corrected_text` parcial (se reconstruye).
+    """
+    real = [f for f in draft.findings if f.original.strip() != f.correction.strip()]
+    return bool(real) and _same_text(text, draft.corrected_text)
+
+
 def parse_draft(raw: str, text: str, language: str = "en", ctx: RuleContext | None = None) -> CorrectionDraft:
-    """JSON del modelo → CorrectionDraft validado y con posiciones. Lanza ValueError si no cumple el contrato.
+    """JSON del modelo → CorrectionDraft validado y con posiciones.
+
+    Lanza RejectedOutput (ValueError) con su motivo: json_invalido, validacion, contradictoria o idioma_distinto.
 
     [2026-11-13 · deterministic-first en los 7 idiomas]: las reglas (rules/) ganan a lo que se solape del LLM y el texto corregido
     se rehace SIEMPRE desde los hallazgos (así cuadra con la lista). `ctx`: pregunta previa y origen (voz/escrito)."""
     ctx = ctx or RuleContext(language)
     try:
-        draft = CorrectionDraft.model_validate(json.loads(raw))
-    except (json.JSONDecodeError, ValidationError) as exc:
-        raise ValueError(f"Salida no válida: {exc}") from exc
+        data = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise RejectedOutput(FallbackReason.JSON_INVALIDO, str(exc)) from exc
+    try:
+        draft = CorrectionDraft.model_validate(data)
+    except ValidationError as exc:
+        raise RejectedOutput(FallbackReason.VALIDACION, str(exc)) from exc
+    if contradictory(text, draft):
+        raise RejectedOutput(FallbackReason.CONTRADICTORIA, "lista errores pero no corrige el texto")
+    if in_other_language(text, draft.corrected_text, language):
+        raise RejectedOutput(FallbackReason.IDIOMA_DISTINTO, f"corrección fuera de «{language}»")
     located = locate_findings(text, draft.findings, language not in NO_WORD_BOUNDARIES)
     # [Diff · 2026-10-27]: lo que el modelo corrigió en `corrected_text` pero no listó (comas, mayúsculas…) también se subraya
     # ponytail: el diff por tokens no aplica al chino (sin espacios: un «token» sería la frase entera)
@@ -172,7 +220,7 @@ def parse_draft(raw: str, text: str, language: str = "en", ctx: RuleContext | No
     findings = ensure_spanish(merge_findings(located, extra), text, language)
     # [2026-11-10]: en inglés, UN hallazgo del LLM que empeora la frase (ver rules/english.plausible) = su corrección entera no es fiable
     # (el diff de esa frase arrastra «name → Name», «am → Am»…) → solo quedan las reglas deterministas
-    if language == "en" and not all(plausible(text, f) for f in [*located, *findings]):
+    if not all(accepts_llm_finding(text, f, language) for f in [*located, *findings]):  # [Paso 3]: filtros activos del idioma (hoy: inglés)
         findings = []
     final = finalize(text, without_overlaps([rule_findings(text, ctx), findings]), ctx)[:MAX_FINDINGS]  # Reglas primero: ganan los solapes
     if language in NO_WORD_BOUNDARIES:  # Chino: los hallazgos no cubren todo lo que el modelo corrigió → se conserva su texto + signo final
@@ -200,41 +248,45 @@ class WritingCorrectorModel:
 
     name = "writing_corrector"
 
-    def __init__(self, llm: OllamaClient, chain: Sequence[str]) -> None:
+    def __init__(self, llm: OllamaClient, router: ModelRouter) -> None:
         self._llm = llm  # [DI por constructor]: en tests se inyecta un doble
-        self._chain = tuple(dict.fromkeys(m for m in chain if m))  # `dict.fromkeys` (stdlib): quita duplicados sin perder el orden
+        self._router = router  # [Paso 2]: (correccion_redaccion, idioma) → principal + respaldos
 
     @property
-    def chain(self) -> tuple[str, ...]:
-        return self._chain
+    def router(self) -> ModelRouter:  # El corrector del Anexo A comparte el mismo enrutador | [Principio]: DRY
+        return self._router
 
     def chain_for(self, language: str) -> tuple[str, ...]:
-        """Cadena para un idioma: el modelo propio solo donde se entrenó; en los demás empieza el modelo base. [Patrón]: Strategy por idioma."""
-        return self._chain if language in OWN_MODEL_LANGUAGES else self._chain[1:] or self._chain
+        """Cadena del ModelRouter para (correccion_redaccion, idioma)."""
+        return self._router.resolve(Task.CORRECCION_REDACCION, language).chain
 
     @property
     def llm(self) -> OllamaClient:  # La ficha del modelo reutiliza el mismo cliente HTTP | [Principio]: DRY
         return self._llm
 
-    async def correct(self, text: str, language: str, level: str, context: str | None = None, spoken: bool = False) -> tuple[CorrectionDraft, str]:
-        """Devuelve (corrección, modelo que respondió). Lanza ModelInferenceError (503) si ningún modelo responde bien."""
+    async def correct(
+        self, text: str, language: str, level: str, context: str | None = None, spoken: bool = False
+    ) -> tuple[CorrectionDraft, str, FallbackReason | None]:
+        """Devuelve (corrección, modelo que respondió, motivo del respaldo). Lanza ModelInferenceError (503) si ningún modelo responde bien."""
         prompt = build_prompt(text, language, level, context)
         ctx = RuleContext(language, question=context or "", spoken=spoken)  # [Anexo A]: pregunta previa + origen voz/escrito
-        for model in self.chain_for(language):
-            try:
-                raw = await self._llm.generate(
-                    prompt, system=SYSTEM_PROMPT, model=model, json_mode=True, strict=True, temperature=0.1,
-                    max_tokens=min(1024, 256 + 2 * len(text)),  # [2026-11-10]: frase corta = respuesta corta (en CPU cada token cuesta; 1024 fijo → >1 min)
-                )
-                return parse_draft(raw, text, language, ctx), model
-            except (ModelInferenceError, ValueError) as exc:  # [Fallback]: modelo ausente, caído o con JSON inválido → siguiente eslabón
-                logger.warning("Corrector %s falló (%s); probando el siguiente", model, exc)
+
+        async def attempt(model: str) -> CorrectionDraft:
+            raw = await self._llm.generate(
+                prompt, system=SYSTEM_PROMPT, model=model, json_mode=True, strict=True, temperature=0.1,
+                max_tokens=min(1024, 256 + 2 * len(text)),  # [2026-11-10]: frase corta = respuesta corta (en CPU cada token cuesta; 1024 fijo → >1 min)
+            )
+            return parse_draft(raw, text, language, ctx)
+
+        result = await run_chain(self.chain_for(language), attempt, label="corrector /correct")  # [Paso 4]: mecanismo único de respaldo
+        if result.value is not None and result.model is not None:
+            return result.value, result.model, result.reason
         if draft := rules_only_draft(text, ctx):  # [Fail Soft]: sin IA, al menos las reglas (los 7 idiomas)
-            return draft, "reglas"
+            return draft, "reglas", result.reason
         raise ModelInferenceError("Ningún modelo pudo corregir la redacción en este momento")
 
 
 @lru_cache(maxsize=1)  # [Singleton]: una instancia por proceso | [Patrón]: Lazy Singleton
 def get_writing_corrector() -> WritingCorrectorModel:
     s = get_settings()
-    return WritingCorrectorModel(OllamaClient(timeout=s.own_llm_timeout_s), (s.ollama_corrector_model, s.ollama_model))
+    return WritingCorrectorModel(OllamaClient(timeout=s.own_llm_timeout_s), get_model_router())

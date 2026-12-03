@@ -121,10 +121,10 @@ describe('WritingCorrectorPage', () => {
     expect(badge.textContent).toContain('Detectado: Inglés');
     expect(badge.parentElement?.querySelector('#writing-language')).not.toBeNull();
     const headings = [...el.querySelectorAll('h2')].map((h) => h.textContent?.trim());
-    expect(headings).toEqual(expect.arrayContaining(['Original (errores resaltados)', 'Texto corregido', 'Explicaciones']));
+    expect(headings).toEqual(expect.arrayContaining(['Original (errores resaltados)', 'Texto corregido', 'Sugerencias pedagógicas']));
     expect(getByRole(el, 'button', 'Mayúsculas: «ana» → «Ana»').textContent?.trim()).toBe('ana');
     const items = [...el.querySelectorAll('ol li')].map((li) => li.textContent?.replace(/\s+/g, ' ').trim());
-    expect(items[1]).toContain('ana → Ana');
+    expect(items[1]).toMatch(/Error\s*ana\s*Corrección\s*Ana/); // [2026-11-25]: rótulos «Error» y «Corrección» sobre cada fragmento (la flecha es un SVG)
     expect(items[1]).toContain('Mayúsculas');
     expect(items[1]).toContain('Los nombres propios');
     expect(getByRole(el, 'button', 'Escuchar el texto corregido: I\'m Ana')).toBeTruthy();

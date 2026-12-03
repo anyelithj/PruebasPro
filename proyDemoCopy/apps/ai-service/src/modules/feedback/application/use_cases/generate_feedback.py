@@ -11,6 +11,10 @@ from src.modules.feedback.application.schemas.feedback_response import FeedbackR
 from src.modules.feedback.domain.interfaces.llm_client import LLMClient
 from src.modules.feedback.domain.value_objects.feedback_type import FeedbackType
 from src.modules.feedback.infrastructure.clients.rag_retriever import RAGRetriever
+from src.modules.model_router.application.fallback_chain import run_chain
+from src.modules.model_router.domain.router import ModelRouter
+from src.shared.domain.fallback import LLM_UNAVAILABLE_TEXT
+from src.shared.domain.languages import LANGUAGE_CODES, Task
 
 
 _SYSTEM_PROMPT = (
@@ -23,9 +27,10 @@ _SYSTEM_PROMPT = (
 class GenerateFeedbackUseCase:
     """Orquesta RAG + LLM para producir feedback corto y accionable."""
 
-    def __init__(self, llm: LLMClient, retriever: RAGRetriever) -> None:
+    def __init__(self, llm: LLMClient, retriever: RAGRetriever, router: ModelRouter) -> None:
         self._llm = llm
         self._retriever = retriever
+        self._router = router  # [Paso 4b]: (feedback, idioma) → principal + respaldos
 
     async def execute(self, request: GenerateFeedbackRequest) -> FeedbackResponse:
         # [Recupera contexto educativo]: RAG | [Patron]: Retrieve-Augment-Generate
@@ -41,9 +46,15 @@ class GenerateFeedbackUseCase:
             f"Contexto educativo:\n{context_block}\n\n"
             f"Genera retroalimentacion para el estudiante."
         )
-        message = await self._llm.generate(
-            prompt, system=_SYSTEM_PROMPT, max_tokens=200, temperature=0.7
-        )
+        language = request.language if request.language in LANGUAGE_CODES else None  # Campo libre: fuera de los 7 → valor de la tarea
+        route = self._router.resolve(Task.FEEDBACK, language)
+
+        async def attempt(model: str) -> str:
+            return await self._llm.generate(prompt, system=_SYSTEM_PROMPT, max_tokens=200, temperature=0.7, strict=True, model=model)
+
+        # [Paso 4b]: mecanismo único de respaldo + escalera por RAM; ningún modelo → el texto de respaldo de siempre (antes lo daba el cliente)
+        result = await run_chain(route.chain, attempt, label="feedback", ram_fallbacks=route.ram_fallbacks)
+        message = result.value or LLM_UNAVAILABLE_TEXT
 
         return FeedbackResponse(
             question_id=request.question_id,
@@ -51,4 +62,5 @@ class GenerateFeedbackUseCase:
             message=message,
             suggestion=None,
             references=snippets,
+            motivo_respaldo=result.reason,
         )

@@ -6,7 +6,8 @@
 """
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, File, Form, UploadFile, status
+from pydantic import ValidationError
 
 from src.modules.grading.application.schemas.grading_request import GradingRequest
 from src.modules.grading.application.schemas.grading_response import GradingResponse
@@ -25,7 +26,14 @@ from src.modules.grading.infrastructure.models.model_factory import (
     get_model_factory,
     get_similarity,
 )
+from src.modules.grading.application.schemas.writing_rubric import WritingRubricRequest, WritingRubricResponse
+from src.modules.grading.application.use_cases.score_writing import ScoreWritingUseCase
+from src.modules.grading.application.schemas.speaking_rubric import SpeakingMeta, SpeakingRubricResponse
+from src.modules.grading.application.use_cases.score_speaking import ScoreSpeakingUseCase
+from src.shared.clients.whisper_transcriber import WhisperTranscriber, get_speech_to_text
+from src.shared.config.settings import get_settings
 from src.shared.dependencies.auth_deps import CurrentUserDep
+from src.shared.exceptions.custom_errors import ValidationDomainError
 
 router = APIRouter(prefix="/grading", tags=["grading"])
 
@@ -97,3 +105,34 @@ async def evaluate_practice(
     use_case: Annotated[EvaluateAttemptUseCase, Depends(get_evaluate_use_case)],
 ) -> EvaluateResponse:
     return await use_case.execute(payload)
+
+
+# [2026-11-22 · Evaluación por destrezas · Fase 2]: Writing con rúbrica MCER — el LLM propio PROPONE (con evidencia citada) y NestJS lo guarda como provisional
+def get_score_writing_use_case() -> ScoreWritingUseCase:
+    return ScoreWritingUseCase(OllamaClient())
+
+
+@router.post("/writing-rubric", summary="Rúbrica MCER de una redacción: nota 0–5 por criterio con evidencia citada (propuesta)")
+async def writing_rubric(
+    payload: WritingRubricRequest,
+    _user: CurrentUserDep,
+    use_case: Annotated[ScoreWritingUseCase, Depends(get_score_writing_use_case)],
+) -> WritingRubricResponse:
+    return await use_case.execute(payload)
+
+
+# [2026-11-22 · Fase 3]: Speaking — multipart (audio + metadatos JSON) → transcripción, fluidez medida y rúbrica propuesta por el LLM propio (el audio no se guarda)
+@router.post("/speaking-rubric", summary="Respuesta oral: transcripción, métricas de fluidez y rúbrica MCER propuesta (multipart)")
+async def speaking_rubric(
+    _user: CurrentUserDep,
+    stt: Annotated[WhisperTranscriber, Depends(get_speech_to_text)],
+    file: Annotated[UploadFile, File(description="Grabación del alumno")],
+    meta: Annotated[str, Form(description="SpeakingMeta en JSON")],
+) -> SpeakingRubricResponse:
+    try:  # [Frontera]: multipart solo trae texto → se valida con el schema Pydantic
+        parsed = SpeakingMeta.model_validate_json(meta)
+    except ValidationError as exc:
+        raise ValidationDomainError(f"Metadatos no válidos: {exc}") from exc
+    max_bytes = get_settings().alignment_max_upload_mb * 1024 * 1024  # Mismo tope que las demás subidas de audio
+    audio = await file.read(max_bytes + 1)
+    return await ScoreSpeakingUseCase(stt, OllamaClient(), max_bytes).execute(audio, parsed)

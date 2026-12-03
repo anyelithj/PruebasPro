@@ -10,7 +10,7 @@ const meta = {
   // [docs.description]: texto de la página autodocs | [Principio]: Documentación viva
   parameters: { docs: { description: { component: "Los siete idiomas con su número de cursos\n\n**Patrón:** Atomic Design (organism) · **Principio:** SSOT · **Paradigma:** Declarativo" } } },
   component: LanguagesGrid,
-  args: { l: dict.landing, locale: "es", counts: { EN: 4, FR: 2, DE: 1 } },
+  args: { l: dict.landing, locale: "es", byGroup: { EN: { total: 2, courses: [] }, FR: { total: 1, courses: [] } } },
 } satisfies Meta<typeof LanguagesGrid>;
 
 export default meta; // `export default` (ESM): Storybook lee el meta de la exportación por defecto

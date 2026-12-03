@@ -29,6 +29,7 @@ import { PracticeModule } from './modules/practice/practice.module'; // [Sprint 
 import { VocabularyModule } from './modules/vocabulary/vocabulary.module'; // [Sprint 8.2]: banco de vocabulario y caché de traducción e IPA
 import { MusicModule } from './modules/music/music.module'; // [Sprint 9.2]: canciones con licencia, letra sincronizada, colecciones y prácticas
 import { DialoguesModule } from './modules/dialogues/dialogues.module'; // [Sprint 9.3]: temas, diálogos guionados con nivel y conversación con el avatar
+import { AssessmentModule } from './modules/assessment/assessment.module'; // [2026-11-22]: evaluación por destrezas — escala EAD y Writing con rúbrica MCER del LLM propio
 import { PolyglotModule } from './modules/polyglot/polyglot.module'; // [Sprints 10.5/10.6]: comparador de idiomas por tema con IPA y borrador con IA
 import { GrammarModule } from './modules/grammar/grammar.module'; // [Sprints 10.9/10.10]: fichas de gramática con ejemplos, IPA UK/US y traducción
 import { ReadingModule } from './modules/reading/reading.module'; // [2026-10-25 · Lectura]: textos por género con traducción, IPA, marcador y descarga
@@ -138,6 +139,7 @@ import { NounGrammarModule } from './shared/noun-grammar/noun-grammar.service'; 
     MusicModule,
     DialoguesModule,
     PolyglotModule,
+    AssessmentModule,
     GrammarModule,
     ReadingModule,
     BooksModule,

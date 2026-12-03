@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, ElementRef, inject, input, signal, untracked, viewChild } from '@angular/core';
+import { ReadAloudPracticeComponent } from '../components/read-aloud-practice.component'; // [2026-11-24]: «Trata de leer» + feedback de pronunciación
 import { SpeechSynthesisService } from '@core/audio/speech-synthesis.service';
 import { DictionaryFacade } from '@core/dictionary/dictionary.facade';
 import { I18nService } from '@core/i18n/i18n.service';
@@ -23,7 +24,7 @@ import { prefersReducedMotion, scrollIntoBox } from '../scroll-into-box';
 
 @Component({
   selector: 'aula-reading-reader-page',
-  imports: [CardPageTemplate, SpinnerComponent, IconComponent, ReturnLinkComponent, ReadingSentenceComponent, ReadingTranslationPaneComponent, WordCardComponent],
+  imports: [CardPageTemplate, SpinnerComponent, IconComponent, ReturnLinkComponent, ReadingSentenceComponent, ReadingTranslationPaneComponent, WordCardComponent, ReadAloudPracticeComponent],
   providers: [ReadAloudPlayer], // Estado de reproducción propio de esta pantalla
   changeDetection: ChangeDetectionStrategy.OnPush,
   // [Cerrar la ficha]: Esc (el foco vuelve a la palabra), clic fuera o scroll de la ventana | listeners de Angular (se limpian solos)
@@ -108,6 +109,11 @@ import { prefersReducedMotion, scrollIntoBox } from '../scroll-into-box';
           </span>
         </div>
 
+        <!-- [2026-11-24 · «Trata de leer»]: la frase actual del lector → el alumno la lee en voz alta y recibe feedback de pronunciación -->
+        @if (d.sentences[player.sentence()]; as cur) {
+          <aula-read-aloud-practice class="mb-4 block" [text]="cur.text" [language]="d.language" />
+        }
+
         <p class="sr-only" aria-live="polite">{{ notice() }}</p>
         @if (notice()) {
           <p class="mb-3 font-semibold text-tone-brand" aria-hidden="true">{{ notice() }}</p>
@@ -124,7 +130,11 @@ import { prefersReducedMotion, scrollIntoBox } from '../scroll-into-box';
         <!-- ── Texto: original (izquierda) · traducción (derecha) | grid de 2 columnas en lg; apiladas en móvil ── -->
         <div [class]="twoColumns() ? 'grid gap-4 lg:grid-cols-2 lg:gap-6' : 'grid gap-4'">
           <section aria-labelledby="reading-original-heading" class="min-w-0">
-            <h2 id="reading-original-heading" class="title-overline mb-2 text-muted-foreground">{{ tx.originalColumn }}</h2>
+            <!-- [2026-11-18 · Cabeceras alineadas]: ambas columnas usan la misma cabecera de alto fijo (h-8) → las cajas de texto empiezan a la misma altura;
+                 título pequeño (text-sm), en negrita y a la izquierda [2026-11-18 · ajuste] | la X de la traducción va en posición absoluta y no desplaza el título -->
+            <div class="relative mb-2 flex h-8 items-center">
+              <h2 id="reading-original-heading" class="text-sm font-bold">{{ tx.originalColumn }}</h2>
+            </div>
             <!-- data-reading-scroll: columna con scroll propio → scrollIntoBox la mueve sin desplazar la ventana -->
             <div data-reading-scroll [class]="twoColumns() ? scrollBox : ''" (scroll)="closeCard()">
               <article [attr.lang]="d.language" class="space-y-4 text-lg leading-relaxed" [class.font-serif]="d.genre !== 'news'">
@@ -154,11 +164,12 @@ import { prefersReducedMotion, scrollIntoBox } from '../scroll-into-box';
           </section>
           @if (twoColumns()) {
             <section aria-labelledby="reading-translation-heading" class="min-w-0">
-              <div class="mb-2 flex items-center justify-between gap-2">
-                <h2 id="reading-translation-heading" class="title-overline text-muted-foreground">{{ tx.translationColumn }}</h2>
-                <button type="button" class="btn btn-ghost btn-sm size-8 p-0" [attr.aria-label]="tx.translateOff" [title]="tx.translateOff" (click)="showTranslation.set(false)"><aula-icon name="x" /></button>
+              <div class="relative mb-2 flex h-8 items-center">
+                <h2 id="reading-translation-heading" class="text-sm font-bold">{{ tx.translationColumn }}</h2>
+                <button type="button" class="btn btn-ghost btn-sm absolute right-0 size-8 p-0" [attr.aria-label]="tx.translateOff" [title]="tx.translateOff" (click)="showTranslation.set(false)"><aula-icon name="x" /></button>
               </div>
-              <div data-reading-scroll [class]="scrollBox + ' bg-muted/30'">
+              <!-- [2026-11-18]: misma familia (serif salvo noticias) y tamaño (text-lg) que el texto original -->
+              <div data-reading-scroll [class]="scrollBox + ' bg-muted/30'" [class.font-serif]="d.genre !== 'news'">
                 <aula-reading-translation-pane
                   [paragraphs]="paras()"
                   [active]="highlight() && player.state() === 'playing' ? activeSentence() : -1"

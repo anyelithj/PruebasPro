@@ -13,6 +13,8 @@ export interface CertificateDocument {
   kind?: 'course' | 'level'; // [2026-11-06]: level → «aprobó el examen de nivel» (sin curso)
   examScore?: number | null; // % del examen final o de nivel
   template?: CertificateTemplate; // [2026-11-09 · RF-32]: textos configurables por el ADMIN
+  skills?: ReadonlyArray<{ skill: string; ead: number; grade: string | null }> | null; // [2026-11-26 · RF-159]: desglose por destreza (convocatoria de nivel) · examScore = EAD global
+  hours?: number | null; // [2026-11-26]: horas lectivas acreditadas (se imprimen si > 0)
 }
 
 export interface CertificateTemplate {

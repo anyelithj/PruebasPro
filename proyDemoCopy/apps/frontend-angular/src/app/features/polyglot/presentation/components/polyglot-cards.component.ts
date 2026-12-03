@@ -2,11 +2,12 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import type { Language } from '@aula/shared-schemas';
 import type { TableRow } from '../../domain/models/polyglot';
 import { PolyglotCellComponent } from './polyglot-cell.component';
+import { FlagComponent } from '@shared/ui/atoms/flag/flag.component'; // [2026-11-30]: bandera en vez del nombre del idioma
 // [PolyglotCardsComponent · Presentacional · Sprint 10.7 · RF-129]: vista de tarjetas para pantallas estrechas — una tarjeta por concepto con el emoji arriba y los idiomas en el orden elegido | [Patrón]: Presentational Component | [Principio]: SRP + DRY (misma celda que la tabla) + responsive (sin desplazamiento horizontal en móviles) | [Paradigma]: Declarativo
 
 @Component({
   selector: 'aula-polyglot-cards',
-  imports: [PolyglotCellComponent],
+  imports: [PolyglotCellComponent, FlagComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <ul class="grid gap-3 sm:grid-cols-2" [attr.aria-label]="label()">
@@ -19,7 +20,7 @@ import { PolyglotCellComponent } from './polyglot-cell.component';
           <dl class="divide-y divide-border">
             @for (l of languages(); track l) {
               <div class="grid grid-cols-[5.5rem_1fr] items-start gap-2 px-4 py-2.5">
-                <dt class="pt-1 text-[11px] font-bold uppercase tracking-wide text-tone-brand">{{ names()[l] ?? l }}</dt>
+                <dt class="pt-1"><aula-flag [lang]="l" [name]="names()[l] ?? l" /></dt> <!-- [2026-11-30]: bandera -->
                 <dd>
                   <aula-polyglot-cell
                     [term]="r.terms[l] ?? null"

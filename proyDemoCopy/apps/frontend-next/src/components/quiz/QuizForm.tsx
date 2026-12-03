@@ -17,6 +17,7 @@ import { CATEGORIES, CATEGORY_VALUES } from "@/lib/categories";
 import { DIFFICULTY_OPTIONS } from "@/lib/constants";
 import { syllabusLevel, textLevel } from "@/config/curriculum-topics"; // [2026-11-11]: nivel según los temas del catálogo
 import { DEFAULT_LANGUAGE, LANGUAGES, LANGUAGE_VALUES, languageLabel } from "@/lib/languages";
+import { useBusy } from "@/components/shared/BusyOverlay"; // [2026-11-30]: spinner centrado «Cargando…» + avance de la IA
 import type {
   AIProvider,
   Category,
@@ -54,11 +55,14 @@ const QUESTION_SOURCES: ReadonlyArray<{ key: QuestionSource; label: string; Icon
 // [emptyToUndefined]: un <input type=number> vacío llega como "" → `coerce` lo convertía en 0 y fallaba `min(5)` SIN mensaje visible (el examen «no se creaba») | [2026-10-23] | [Paradigma]: Funcional (pura)
 const emptyToUndefined = (v: unknown) => (v === "" || v === null || (typeof v === "number" && Number.isNaN(v)) ? undefined : v);
 
+// [NEEDS_AUDIO · 2026-11-27]: tipos con texto de audio (voz del navegador) | `ReadonlySet` (TS)
+const NEEDS_AUDIO: ReadonlySet<string> = new Set(["listening", "dictation", "speaking"]);
 // [Schema Zod alineado con backend CreateQuizDto]: validación cliente + tipos exactos | [Patrón]: SSOT
 const questionSchema = z
   .object({
     text: z.string().trim().min(1, "El enunciado es obligatorio").max(1000),
-    type: z.enum(["multiple_choice", "true_false", "open_answer"]),
+    type: z.enum(["multiple_choice", "true_false", "open_answer", "fill_blank", "listening", "dictation", "speaking"]), // [2026-11-27]: + destrezas
+    audioText: z.string().trim().max(1000).optional(), // [2026-11-27]: lo que se escucha (listening/dictado) o se dice (speaking)
     options: z
       .array(z.string().trim().min(1, "Opción vacía"))
       .max(6, "Máximo 6 opciones")
@@ -85,6 +89,11 @@ const questionSchema = z
         });
       }
     }
+    // [2026-11-27]: listening, dictado y speaking necesitan su texto de audio · completar necesita el hueco «___»
+    if (NEEDS_AUDIO.has(q.type) && !q.audioText?.trim())
+      ctx.addIssue({ code: "custom", path: ["audioText"], message: q.type === "speaking" ? "Escribe la frase que el estudiante debe decir" : "Escribe el texto que el estudiante escuchará" });
+    if (q.type === "fill_blank" && !q.text.includes("___"))
+      ctx.addIssue({ code: "custom", path: ["text"], message: "Marca el espacio a completar con ___ (tres guiones bajos)" });
     if (q.type === "true_false") {
       const allowed = ["true", "false", "True", "False", "verdadero", "falso"];
       if (!allowed.includes(q.correctAnswer.toLowerCase())) {
@@ -118,8 +127,26 @@ export type QuizFormPreset = { courseId: string; title: string; description: str
 const QUESTION_TYPES: Array<{ value: QuestionType; label: string }> = [
   { value: "multiple_choice", label: "Opción múltiple" },
   { value: "true_false", label: "Verdadero / Falso" },
-  { value: "open_answer", label: "Respuesta abierta" },
+  { value: "open_answer", label: "Respuesta abierta (Writing)" },
+  // [2026-11-27 · «evaluar Reading, Listening, Speaking y Writing»]: cada tipo suma a su destreza en el resultado
+  { value: "fill_blank", label: "Completar el espacio (Reading / Use of English)" },
+  { value: "listening", label: "Escucha y responde (Listening)" },
+  { value: "dictation", label: "Dictado (Listening)" },
+  { value: "speaking", label: "Di la frase en voz alta (Speaking)" },
 ];
+
+// [Ayudas por tipo · 2026-11-27]: qué escribir en «texto de audio» y en «respuesta correcta» | [Patrón]: Lookup Table
+const AUDIO_LABEL: Partial<Record<QuestionType, string>> = {
+  listening: "Texto que escuchará el estudiante *",
+  dictation: "Frase que se dicta *",
+  speaking: "Frase que el estudiante debe decir *",
+};
+const ANSWER_HINT: Partial<Record<QuestionType, string>> = {
+  fill_blank: "(la palabra del espacio; variantes separadas por |)",
+  listening: "(respuesta corta; variantes separadas por |)",
+  dictation: "(la misma frase del dictado)",
+  speaking: "(la misma frase; se acepta con un 80 % de palabras correctas)",
+};
 
 const AI_PROVIDERS: Array<{ value: AIProvider; label: string }> = [
   { value: "aya", label: "Aya Expanse 8B (recomendado)" },
@@ -143,6 +170,7 @@ interface AIGeneratedQuestion {
   language: Language;
   explanation: string;
   feedback: string;
+  audioText?: string; // [2026-11-30]: guion de listening/dictado o frase de speaking (lo devuelve la IA)
   provider: string;
 }
 
@@ -178,6 +206,7 @@ export function QuizForm({ initial, preset, finalCourses = [] }: { initial?: Qui
   const [aiProvider, setAiProvider] = useState<AIProvider>("aya");
   const [aiRunning, setAiRunning] = useState(false);
   const [aiNotice, setAiNotice] = useState<string | null>(null);
+  useBusy(aiRunning, aiNotice ?? "Generando preguntas…"); // [2026-11-30 · pedido del usuario]: spinner en el centro de la sección con «Generando preguntas 1 de 8…»
   const [aiError, setAiError] = useState<string | null>(null);
   const [kind, setKind] = useState<ExamKind>(preset ? "final" : "practice");
   const [cefr, setCefr] = useState<CefrLevel>(
@@ -283,7 +312,7 @@ export function QuizForm({ initial, preset, finalCourses = [] }: { initial?: Qui
       // [Lotes de AI_BATCH · 2026-10-23]: 10 preguntas en una sola llamada tardaban 4–6 min en CPU y superaban el timeout del BFF; por lotes, cada una llega antes y el docente ve el avance | [Patrón]: Batching + Progressive Rendering
       while (made < amount) {
         const batch = Math.min(AI_BATCH, amount - made);
-        setAiNotice(`Generando preguntas ${made + 1}–${made + batch} de ${amount}…`);
+        setAiNotice(`Generando preguntas ${made + 1} de ${amount}…`); // [2026-11-30]: formato pedido «Generando preguntas 1 de 8…» (`batch` sigue definiendo el lote)
         const res = await fetch("/api/quiz/ai/generate", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -331,6 +360,7 @@ export function QuizForm({ initial, preset, finalCourses = [] }: { initial?: Qui
           timeLimitSeconds: globalTime,
           explanation: q.explanation,
           feedback: q.feedback,
+          ...(q.audioText ? { audioText: q.audioText } : {}), // [2026-11-30]: el audio/micrófono del examen usan este texto
         });
       }
   };
@@ -376,6 +406,7 @@ export function QuizForm({ initial, preset, finalCourses = [] }: { initial?: Qui
           timeLimitSeconds: q.timeLimitSeconds,
           explanation: q.explanation,
           feedback: q.feedback,
+          ...(NEEDS_AUDIO.has(q.type) ? { audioText: q.audioText } : {}),
         })),
       };
       // [Strategy]: POST crea · PATCH reemplaza metadatos y preguntas del examen existente
@@ -601,8 +632,9 @@ export function QuizForm({ initial, preset, finalCourses = [] }: { initial?: Qui
               {/* [2026-11-16]: tema, cantidad, tipo y motor SOLO en «Generar con IA» · «Importar» usa los valores actuales (5, opción múltiple…) */}
               {questionSource === "ai" && (
               <>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-1.5 sm:col-span-2">
+              {/* [2026-11-30 · pedido del usuario «Cantidad, Tipo de pregunta y Motor en una sola fila»]: 3 columnas desde sm (`sm:grid-cols-3`); el tema ocupa la fila entera */}
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div className="space-y-1.5 sm:col-span-3">
                   <Label htmlFor="aiTopic">Tema</Label>
                   {/* [2026-11-10]: área de texto → caben todos los subtemas del curso */}
                   <textarea
@@ -791,12 +823,22 @@ export function QuizForm({ initial, preset, finalCourses = [] }: { initial?: Qui
                     </div>
                   )}
 
+                  {/* [2026-11-27]: texto de audio (se reproduce con la voz del navegador en el idioma del examen) */}
+                  {AUDIO_LABEL[currentType as QuestionType] && (
+                    <div className="space-y-1.5">
+                      <Label htmlFor={`q-${idx}-audioText`}>{AUDIO_LABEL[currentType as QuestionType]}</Label>
+                      <textarea id={`q-${idx}-audioText`} rows={2} className="control w-full" {...register(`questions.${idx}.audioText` as const)} />
+                      {errors.questions?.[idx]?.audioText && <p className="type-meta text-destructive">{errors.questions[idx]?.audioText?.message}</p>}
+                    </div>
+                  )}
+
                   <div className="space-y-1.5">
                     <Label htmlFor={`q-${idx}-correctAnswer`}>
                       Respuesta correcta *{" "}
                       {currentType === "true_false" && (
                         <span className="text-xs text-muted-foreground">(true / false)</span>
                       )}
+                      {ANSWER_HINT[currentType as QuestionType] && <span className="text-xs text-muted-foreground">{ANSWER_HINT[currentType as QuestionType]}</span>}
                     </Label>
                     <Input
                       id={`q-${idx}-correctAnswer`}

@@ -252,6 +252,7 @@ async def chat_stream(
             "dialogue": response.dialogue,
             # [2026-10-28]: uso del idioma meta (solo tutor) → indicador «Uso del idioma: 45 % / meta 60 %»
             "language_usage": response.language_usage.model_dump() if response.language_usage else None,
+            "motivo_respaldo": response.motivo_respaldo,  # [Paso 4]: null si no hubo respaldo (StrEnum → se serializa como texto)
         }
         yield f"event: sources\ndata: {json.dumps(meta)}\n\n"
         yield "event: done\ndata: {}\n\n"

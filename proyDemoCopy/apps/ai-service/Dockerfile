@@ -54,6 +54,8 @@ COPY --from=builder /opt/venv /opt/venv
 COPY --chown=app:app src ./src
 COPY --chown=app:app alembic ./alembic
 COPY --chown=app:app training ./training
+# [Enrutador]: config/languages.json (LANGUAGES_CONFIG_PATH) y config/model_routing.json (ROUTING_CONFIG_PATH) → se versionan con el código
+COPY --chown=app:app config ./config
 # [Datos]: índice FAISS, model card y caché de modelos (./data y HF_HOME) → carpetas del usuario «app» (montables como volumen)
 RUN mkdir -p /app/data /app/.cache/huggingface && chown -R app:app /app/data /app/.cache
 USER app

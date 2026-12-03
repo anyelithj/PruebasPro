@@ -1,3 +1,5 @@
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { QUIZ_PUBLISHED_EVENT, type QuizPublishedEvent } from '../domain/events/quiz-published.event'; // [2026-11-26]
 import {
   BadRequestException,
   Body,
@@ -14,6 +16,7 @@ import {
   Patch,
   Post,
   Query,
+  Optional,
 } from '@nestjs/common';
 import {
   QUIZ_REPOSITORY,
@@ -26,6 +29,7 @@ import { Roles } from '../../../shared/decorators/roles.decorator';
 import { Role, hasRolePrivilege } from '../../users/domain/value-objects/role.vo';
 import { ExamsService } from '../application/use-cases/exams.service';
 import { isExam } from '../domain/exam-rules';
+import { toExamStats } from '../domain/exam-stats'; // [2026-11-19]: métricas de las tarjetas de Gestión → Exámenes
 import { CreateQuizUseCase } from '../application/use-cases/create-quiz.use-case';
 import { GetQuizUseCase } from '../application/use-cases/get-quiz.use-case';
 import { ListQuizzesUseCase } from '../application/use-cases/list-quizzes.use-case';
@@ -58,6 +62,7 @@ export class QuizController {
     private readonly historyUC: ListMyHistoryUseCase,
     @Inject(QUIZ_REPOSITORY) private readonly quizRepo: IQuizRepository,
     private readonly exams: ExamsService,
+    @Optional() private readonly events?: EventEmitter2, // [2026-11-26]: «examen publicado» → Notifications · `@Optional` (NestJS): pruebas sin bus
   ) {}
 
   // [GET /quiz/exams/course/:courseId · 2026-11-06]: estado del examen final del curso para el alumno (lo genera si aún no existe y el curso está al 100 %)
@@ -80,6 +85,15 @@ export class QuizController {
   @ApiOperation({ summary: 'Cursos con su examen final (TEACHER: los suyos · ADMIN: todos)' })
   async examManage(@CurrentUser() user: JwtPayload) {
     return this.exams.manage({ id: user.sub, admin: hasRolePrivilege(user.role, Role.ADMIN) });
+  }
+
+  // [GET /quiz/exams/stats · 2026-11-19]: tarjetas de Gestión → Exámenes (abiertas, calificados hoy, aprobación, pendientes orales) | `@Roles` (NestJS): docente o ADMIN
+  // [Patrón]: Query (CQRS ligero) + Domain Service puro (`toExamStats`) | [Principio]: SRP (el repositorio cuenta, el dominio calcula) | [Paradigma]: Funcional
+  @Get('exams/stats')
+  @Roles(Role.TEACHER)
+  @ApiOperation({ summary: 'Métricas agregadas de exámenes para Gestión' })
+  async examStats() {
+    return toExamStats(await this.quizRepo.examStatsRaw());
   }
 
   // [GET /quiz/exams/attempts · 2026-11-09 · RF-32]: alumnos × examen con intentos, nota y certificado (ADMIN: todos · docente: sus cursos)
@@ -253,6 +267,9 @@ export class QuizController {
       );
     if (Object.keys(topLevel).length > 0) {
       await this.quizRepo.updateQuiz(id, topLevel);
+      // [2026-11-26 · Notificaciones automáticas]: borrador → publicado → aviso «Nuevo examen» (el ADMIN lo configura en Gestión)
+      if (!existing.isPublished && (topLevel as { isPublished?: boolean }).isPublished === true)
+        this.events?.emit(QUIZ_PUBLISHED_EVENT, { quizId: existing.id, title: (topLevel as { title?: string }).title ?? existing.title, kind: existing.kind, courseId: existing.courseId ?? null } satisfies QuizPublishedEvent);
     }
     if (questions && Array.isArray(questions)) {
       return this.quizRepo.replaceQuestions(id, questions as never);

@@ -16,12 +16,15 @@ export interface LanguageChipsProps {
   label?: string; // Nombre accesible del grupo (aria-label)
   className?: string;
   extra?: ReactNode; // [2026-11-11]: chip adicional al final del grupo (p. ej. «Poliglota» en Recursos)
+  fill?: boolean; // [2026-11-25 · Gestión]: los chips se reparten el 100 % del ancho (`[&>*]:flex-1`)
 }
 
-export function LanguageChips({ active, hrefFor, names, allLabel = "Todos", label = "Idiomas", className, extra }: LanguageChipsProps) {
+export function LanguageChips({ active, hrefFor, names, allLabel = "Todos", label = "Idiomas", className, extra, fill = false }: LanguageChipsProps) {
   const current = active?.toLowerCase(); // Tolera "FR" (cursos) y "fr" (recursos, exámenes, actividades)
   return (
-    <nav aria-label={label} className={`flex flex-wrap gap-1.5 ${className ?? ""}`}>
+    // [2026-11-26 · 2.º pedido «las pills deben ocupar una sola fila»]: `grid-flow-col` + `auto-cols-[minmax(max-content,1fr)]` (CSS Grid) → UNA fila que reparte el ancho;
+    //   en pantallas estrechas se desplaza en horizontal (overflow-x-auto) en vez de partirse | antes: `fill` = rejilla auto-fit (CSS Grid) → los chips cubren SIEMPRE el 100 % del ancho, también al pasar a 2 filas
+    <nav aria-label={label} className={`${fill ? "grid grid-flow-col auto-cols-[minmax(max-content,1fr)] gap-1.5 overflow-x-auto pb-0.5 [&>*]:justify-center [&>*]:whitespace-nowrap" : "flex flex-wrap gap-1.5"} ${className ?? ""}`}>
       <Link href={hrefFor(undefined)} aria-current={!current ? "page" : undefined} className="chip">
         <Sparkles aria-hidden className="inline size-4 align-[-0.125em]" /> {allLabel}
       </Link>

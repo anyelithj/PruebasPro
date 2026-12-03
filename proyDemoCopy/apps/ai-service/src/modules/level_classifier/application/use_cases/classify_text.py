@@ -52,7 +52,7 @@ class ClassifyTextUseCase:
     async def execute(self, req: ClassifyRequest) -> ClassifyResponse:
         text = req.content
         est = estimate(measurer_for(req.language).measure(text, req.language))
-        if est.confidence < self._min:  # [Caso dudoso]: la rúbrica del LLM decide; si no responde, quedan los indicadores
+        if est.confidence < self._min and not req.quick:  # [Caso dudoso]: la rúbrica del LLM decide; si no responde, quedan los indicadores | `quick` (2026-11-25): siempre indicadores
             judged = await self._judge.judge(text, req.language, est.level)
             if judged:
                 level, reason = judged

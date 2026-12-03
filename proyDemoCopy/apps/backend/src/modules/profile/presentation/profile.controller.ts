@@ -18,6 +18,7 @@ import { UpdateProfileDto } from '../application/dtos/update-profile.dto';
 import { ProfileResponseDto } from '../application/dtos/profile-response.dto';
 import { GetFullProfileUseCase } from '../application/use-cases/get-full-profile.use-case';
 import { GetPublicProfileUseCase } from '../application/use-cases/get-public-profile.use-case';
+import { GetMyProgressQuery } from '../application/use-cases/get-my-progress.query';
 import { UpdateProfileUseCase } from '../application/use-cases/update-profile.use-case';
 // [Controller Profile]: REST API del Bounded Context Profile | [Patrón]: Controller (MVC) | [Principio]: SRP
 
@@ -29,7 +30,15 @@ export class ProfileController {
     private readonly getFullProfile: GetFullProfileUseCase,
     private readonly getPublicProfile: GetPublicProfileUseCase,
     private readonly updateProfile: UpdateProfileUseCase,
+    private readonly myProgress: GetMyProgressQuery,
   ) {}
+
+  // [GET /profile/me/progress · 2026-11-26 · diseño 36]: indicadores de Progreso del alumno (todo de la BD) | el `userId` sale del JWT → solo lo suyo
+  @Get('me/progress')
+  @ApiOperation({ summary: 'Indicadores de mi progreso: asimilación, ritmo oral, léxico, destrezas EAD, matriz MCER e insignias' })
+  progress(@CurrentUser() user: JwtPayload) {
+    return this.myProgress.execute(user.sub);
+  }
 
   // [GET /profile/me]: perfil del usuario autenticado | [Principio]: SRP
   @Get('me')

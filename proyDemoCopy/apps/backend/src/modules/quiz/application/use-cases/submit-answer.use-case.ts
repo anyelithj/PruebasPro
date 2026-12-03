@@ -13,6 +13,7 @@ import { INSTRUCTION_LANGUAGE } from '../../domain/value-objects/language.vo';
 import { SubmitAnswerDto } from '../dtos/submit-answer.dto';
 import { expired, isExam } from '../../domain/exam-rules';
 import { QuestionType } from '../../domain/entities/question.entity';
+import { isCorrectLocal } from '../../domain/answer-match';
 import { AIClientService } from '../../../ai/ai-client.service';
 import { SaveFeedbackUseCase } from '../../../feedback/application/use-cases/save-feedback.use-case';
 // [Use Case SubmitAnswer]: scoring + IA grade + feedback | [Patron]: Command + Facade | [Principio]: SRP + DIP | [Paradigma]: POO
@@ -99,8 +100,9 @@ export class SubmitAnswerUseCase {
       isCorrect = graded.is_correct;
       strategyUsed = graded.strategy_used;
     } else {
-      isCorrect = this.evaluateLocal(question.correctAnswer, dto.userAnswer);
-      strategyUsed = 'exact_match_local';
+      // [2026-11-27]: completar, listening, dictado y speaking también se corrigen sin IA (answer-match)
+      isCorrect = isCorrectLocal(question.type, question.correctAnswer, dto.userAnswer);
+      strategyUsed = question.type === QuestionType.MULTIPLE_CHOICE || question.type === QuestionType.TRUE_FALSE ? 'exact_match_local' : `${question.type}_local`;
     }
 
     const limitMs =
@@ -171,12 +173,6 @@ export class SubmitAnswerUseCase {
       feedback,
       strategy: strategyUsed,
     };
-  }
-
-  // [evaluateLocal]: exact match — usado solo para MC/TF | [Principio]: SRP
-  private evaluateLocal(correct: string, user: string): boolean {
-    const normalize = (s: string) => s.trim().toLowerCase();
-    return normalize(correct) === normalize(user);
   }
 
   private calcSpeedBonus(

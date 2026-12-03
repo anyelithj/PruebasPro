@@ -7,9 +7,10 @@ import { toPortalRole } from "@/components/portal/portal-role";
 import { getLocale } from "@/lib/i18n-server";
 import { fmt, getDictionary, INTL_LOCALE, plural } from "@aula/shared-i18n";
 import { ManagementHeader } from "@/components/portal/ManagementHeader";
+import { CourseStatsCards } from "@/components/admin/ManagementStats"; // [2026-11-20]: fila de KPIs de la sección
 import { CourseBadge } from "@/components/courses/CourseBadge";
 import { courseGroupColor, type CourseFilterInput, type PaginatedCoursesResponse } from "@/types/courses";
-import { TABLE_PAGE_SIZE } from "@/components/shared/Pagination";
+import { Pagination, pageSize } from "@/components/shared/Pagination"; // [2026-11-22]: paginador común con «Mostrar [10 ▾]» (diseño 16.1)
 import { RowActions } from "@/components/admin/RowActions"; // [CRUD por fila]: ver · editar · publicar · eliminar
 import { FilterPanel } from "@/components/admin/FilterPanel"; // [2026-11-11]: panel común
 import { LanguageChips } from "@/components/shared/LanguageChips";
@@ -26,11 +27,11 @@ export const metadata: Metadata = {
 
 export const dynamic = "force-dynamic"; // Depende de la sesión (cookie) → render por petición
 
-const PAGE_SIZE = TABLE_PAGE_SIZE; // [2026-10-23 · 4.º pase]: 10 filas por página (antes 20) — SSOT compartido
 
 // `export default async function` (RSC): corre en el servidor, puede usar await
 interface SearchParams {
   page?: string;
+  size?: string; // [2026-11-22]: filas por página (10/25/50)
   search?: string;
   language?: string; // ISO 639-1 de las pestañas de idioma (NestJS lo llama `group` y lo espera en mayúsculas)
   level?: string;
@@ -45,6 +46,7 @@ export default async function AdminCoursesPage(props: { searchParams: Promise<Se
   const role = toPortalRole(user?.role ?? null); // [2026-10-27]: el docente también gestiona cursos (los que creó)
   const t = getDictionary(locale);
   const page = Math.max(1, Number(sp.page) || 1); // Sanea la página (NaN → 1)
+  const PAGE_SIZE = pageSize(sp.size); // Lista blanca 10/25/50
   const activeLanguage = isLanguage(sp.language) ? sp.language : undefined; // Validado contra el SSOT (un código raro = «Todos»)
   const level = CEFR_LEVELS.find((l) => l === sp.level); // Solo niveles conocidos
 
@@ -85,6 +87,9 @@ export default async function AdminCoursesPage(props: { searchParams: Promise<Se
         </Link>
       </div>
 
+      {/* [Resumen · 2026-11-20]: 4 tarjetas KPI (diseño docs/03, como Exámenes) encima de los filtros · datos de la BD */}
+      <CourseStatsCards />
+
       {/* [Panel de filtros · 2026-10-30]: MISMO panel que Recursos y Actividades | formulario GET nativo: URL compartible, funciona sin JS */}
       <FilterPanel
         label="Filtros de cursos"
@@ -95,7 +100,7 @@ export default async function AdminCoursesPage(props: { searchParams: Promise<Se
           { name: "level", label: "Nivel", value: level, all: "Todos", options: CEFR_LEVELS.map((l) => ({ value: l, label: l })) },
           { name: "status", label: "Estado", value: sp.status, all: "Todos", options: [{ value: "published", label: t.adminCourses.published }, { value: "draft", label: t.adminCourses.draft }] },
         ]}
-        chips={<LanguageChips active={activeLanguage} hrefFor={(language) => ({ pathname: "/admin/courses", query: query(sp, { language, page: undefined }) })} names={t.languageNames} allLabel="Todos" label="Idioma" />}
+        chips={<LanguageChips fill active={activeLanguage} hrefFor={(language) => ({ pathname: "/admin/courses", query: query(sp, { language, page: undefined }) })} names={t.languageNames} allLabel="Todos" label="Idioma" />}
       />
 
       {error && (
@@ -164,25 +169,7 @@ export default async function AdminCoursesPage(props: { searchParams: Promise<Se
         </table>
       </div>
 
-      {totalPages > 1 && (
-        <nav className="flex justify-center gap-2" aria-label={t.courses.pagination}>
-          {/* `Array.from({ length }, fn)` (ES2015): genera 1..N sin bucles imperativos */}
-          {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
-            <Link
-              key={p}
-              href={{ pathname: "/admin/courses", query: query(sp, { page: String(p) }) }}
-              aria-current={p === data.page ? "page" : undefined}
-              className={
-                p === data.page
-                  ? "btn btn-primary btn-sm min-w-9"
-                  : "btn btn-outline btn-sm min-w-9"
-              }
-            >
-              {p}
-            </Link>
-          ))}
-        </nav>
-      )}
+      <Pagination page={data.page} pages={totalPages} total={data.total} size={data.limit} noun="cursos registrados" pathname="/admin/courses" query={{ ...sp }} label={t.courses.pagination} />
     </div>
   );
 }

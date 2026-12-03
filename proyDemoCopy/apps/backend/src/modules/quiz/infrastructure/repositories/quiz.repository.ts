@@ -15,6 +15,7 @@ import type {
   PaginatedQuizzes,
 } from '../../domain/interfaces/quiz.repository.interface';
 import { DEFAULT_LANGUAGE, type Language } from '../../domain/value-objects/language.vo';
+import { ORAL_CATEGORIES, type ExamStatsRaw } from '../../domain/exam-stats';
 // [Adapter TypeORM]: implementa IQuizRepository | [Patron]: Repository + Adapter (Hexagonal) | [Principio]: DIP | [Paradigma]: POO
 
 @Injectable()
@@ -198,5 +199,36 @@ export class QuizRepository implements IQuizRepository {
       order: { startedAt: 'DESC' },
       take: limit,
     });
+  }
+
+  // [examStatsRaw · 2026-11-19]: conteos de Gestión → Exámenes | `COUNT(*) FILTER (WHERE …)` (PostgreSQL) → varias métricas en UNA consulta por tabla
+  // `date_trunc('day', now())` (PostgreSQL): inicio de hoy en la zona del servidor | parámetros enlazados (:oral) → sin inyección SQL | `Promise.all` (ES2015): ambas tablas en paralelo
+  async examStatsRaw(): Promise<ExamStatsRaw> {
+    const [q, s] = await Promise.all([
+      this.quizRepo
+        .createQueryBuilder('q')
+        .select('COUNT(*) FILTER (WHERE q.is_published)', 'open')
+        .addSelect('COUNT(*) FILTER (WHERE q.is_published AND q.category IN (:...oral))', 'openOral')
+        .addSelect('COUNT(*) FILTER (WHERE NOT q.is_published AND q.category IN (:...oral))', 'pendingOral')
+        .setParameter('oral', ORAL_CATEGORIES)
+        .getRawOne<Record<string, string>>(),
+      this.sessionRepo
+        .createQueryBuilder('s')
+        .select("COUNT(*) FILTER (WHERE s.completed_at >= date_trunc('day', now()))", 'gradedToday')
+        .addSelect("COUNT(*) FILTER (WHERE s.completed_at >= date_trunc('day', now()) - interval '1 day' AND s.completed_at < date_trunc('day', now()))", 'gradedYesterday')
+        .addSelect("COUNT(*) FILTER (WHERE s.passed IS NOT NULL AND s.completed_at >= date_trunc('day', now()))", 'examsToday')
+        .addSelect("COUNT(*) FILTER (WHERE s.passed AND s.completed_at >= date_trunc('day', now()))", 'passedToday')
+        .addSelect('COUNT(*) FILTER (WHERE s.passed IS NOT NULL)', 'examsTotal')
+        .addSelect('COUNT(*) FILTER (WHERE s.passed)', 'passedTotal')
+        .where('s.status = :done AND s.voided_at IS NULL', { done: SessionStatus.COMPLETED })
+        .getRawOne<Record<string, string>>(),
+    ]);
+    // COUNT de PostgreSQL llega como texto (bigint) → `Number` (JS)
+    const n = (row: Record<string, string> | undefined, k: string) => Number(row?.[k] ?? 0);
+    return {
+      open: n(q, 'open'), openOral: n(q, 'openOral'), pendingOral: n(q, 'pendingOral'),
+      gradedToday: n(s, 'gradedToday'), gradedYesterday: n(s, 'gradedYesterday'), examsToday: n(s, 'examsToday'),
+      passedToday: n(s, 'passedToday'), examsTotal: n(s, 'examsTotal'), passedTotal: n(s, 'passedTotal'),
+    };
   }
 }

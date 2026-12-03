@@ -19,13 +19,19 @@ async function open(slug: string) {
 describe('ManualArticlePage', () => {
   it('pinta el artículo saneado con anclas e índice', async () => {
     server.use(http.get(`${API}/help/manual/estudiante`, () => HttpResponse.json(envelope({ slug: 'estudiante', title: 'Manual del estudiante', role: 'USER', locale: 'es', body: BODY, updatedAt: '' }))));
-    const { el } = await open('estudiante');
+    const r = await open('estudiante');
+    const { el } = r;
     expect(el.querySelectorAll('h1')).toHaveLength(1);
     expect(el.querySelector('article h2#como-pagar')?.textContent).toBe('Cómo pagar');
     expect(el.querySelectorAll('article ol li')).toHaveLength(2);
     expect(el.querySelector('article script')).toBeNull();
     expect(el.querySelector('article img')?.getAttribute('onerror')).toBeNull();
-    expect(el.querySelector('nav a[href$="#mis-certificados"]')).not.toBeNull();
+    // [2026-11-25 · acordeón]: una sección <details> por cada ##; la primera abierta y la 2.ª se abre al pulsarla
+    const sections = el.querySelectorAll<HTMLDetailsElement>('details');
+    expect([...sections].map((d) => d.querySelector('summary')?.textContent?.replace(/\s+/g, ' ').trim())).toEqual(['1Cómo pagar▾', '2Mis certificados▾']);
+    expect(sections[0].open).toBe(true);
+    expect(sections[1].open).toBe(false);
+    expect(sections[1].querySelector('h2#mis-certificados')).not.toBeNull();
   });
 
   it('404 → alerta y enlace al manual', async () => {

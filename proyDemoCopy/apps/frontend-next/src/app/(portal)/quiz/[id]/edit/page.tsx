@@ -33,6 +33,7 @@ export default async function EditQuizPage(props: { params: Promise<{ id: string
       timeLimitSeconds: q.timeLimitSeconds,
       explanation: q.explanation,
       feedback: q.feedback,
+      audioText: q.audioText ?? undefined, // [2026-11-27]: listening/dictado/speaking
     };
   });
 

@@ -136,6 +136,10 @@ describe('Publicación bloqueada sin revisión docente (RNF-37)', () => {
     expect(
       publishSteps(ReviewStatus.REVIEWED, true, Provenance.GENERATED),
     ).toEqual([ReviewStatus.APPROVED]);
+    // [2026-11-23]: el ADMIN firma la revisión al publicar → recorrido completo, auditado
+    expect(
+      publishSteps(ReviewStatus.GENERATED, true, Provenance.GENERATED, true),
+    ).toEqual([ReviewStatus.REVIEW_REQUIRED, ReviewStatus.REVIEWED, ReviewStatus.APPROVED]);
     expect(publishSteps(ReviewStatus.DRAFT, true, Provenance.MANUAL)).toEqual([
       ReviewStatus.REVIEW_REQUIRED,
       ReviewStatus.REVIEWED,
@@ -189,10 +193,9 @@ describe('Publicación bloqueada sin revisión docente (RNF-37)', () => {
       repo as never,
       new ChangeReviewStatusCommand(repo as never),
     ).execute(['ia', 'ok'], true, { id: 'a1', role: Role.ADMIN });
-    expect(r.changed).toBe(1);
-    expect(r.failed).toEqual([
-      { id: 'ia', message: expect.stringMatching(/revisado/) },
-    ]);
-    expect(db.get('ia')!.reviewStatus).toBe(ReviewStatus.GENERATED);
+    // [2026-11-23]: el ADMIN que publica firma la revisión → ambos publicados, sin fallos
+    expect(r.changed).toBe(2);
+    expect(r.failed).toEqual([]);
+    expect(db.get('ia')!.reviewStatus).toBe(ReviewStatus.APPROVED);
   });
 });

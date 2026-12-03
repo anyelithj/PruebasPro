@@ -101,6 +101,15 @@ apps/frontend-angular/                                           # Angular Micro
 │   │   │       ├── chains.ts                                    # Redes permitidas
 │   │   │       └── viem-client.ts                               # Cliente viem compartido (Sepolia: EIP-6963, firma SIWE, sendTransaction y lectura)
 │   │   ├── features/                                            # Una carpeta por funcionalidad (corte vertical)
+│   │   │   ├── assessment/                                      # [2026-11-22] Evaluación por destrezas · /evaluacion (escribir, resultados EAD, tareas y revisión docente)
+│   │   │   │   ├── domain/models/assessment.ts                  # Zod + wordCount · lengthIssue · eadPercent
+│   │   │   │   ├── domain/assessment.repository.port.ts         # Puerto
+│   │   │   │   ├── infrastructure/assessment.http-repository.ts # Adaptador /api/assessment/*
+│   │   │   │   ├── application/assessment.facade.ts             # Fachada (signals + AsyncState)
+│   │   │   │   ├── application/level-exam.facade.ts             # [2026-11-26 · RF-154/155/159] Fachada de la convocatoria de nivel (4 destrezas)
+│   │   │   │   ├── presentation/pages/assessment.page.ts        # [CREAR, LISTAR, EDITAR, ELIMINAR] /evaluacion/gestion — consignas de las 4 destrezas + revisión docente
+│   │   │   │   ├── presentation/pages/level-exam.page.ts        # [CREAR, LISTAR, VER DETALLE] [2026-11-26] /evaluacion — convocatoria con cronómetro, Listening máx. 2, desglose EAD y recomendaciones
+│   │   │   │   └── assessment.routes.ts                         # Lazy + roleGuard ('' alumno · 'gestion' TEACHER/ADMIN)
 │   │   │   ├── assistant/                                       # Funcionalidad: Tutor IA (chat)
 │   │   │   │   ├── application/                                 # Capa Aplicación — fachadas (casos de uso) y estado con signals
 │   │   │   │   │   └── assistant.facade.ts                      # [CREAR, LISTAR, VER DETALLE] Casos de uso: enviar mensaje y recibir tokens por SSE
@@ -152,7 +161,7 @@ apps/frontend-angular/                                           # Angular Micro
 │   │   │   │   │   │   ├── level-confirm.component.ts           # Nivel estimado + indicadores: el docente confirma o cambia
 │   │   │   │   │   │   ├── role-selector.component.ts           # Practicar como hablante A o B
 │   │   │   │   │   │   ├── speaker-avatars.component.ts         # Un avatar por hablante
-│   │   │   │   │   │   └── topic-card.component.ts              # Tema: presentarse, hobbies, familia, comida, viajes, cultura…
+│   │   │   │   │   │   └── topic-card.component.ts              # Tema: presentarse, hobbies, familia, comida, viajes, cultura… · [2026-11-18] usa <aula-tint-card>
 │   │   │   │   │   └── pages/                                   # Contenedores (inyectan la fachada, sin HTTP)
 │   │   │   │   │       ├── avatar-conversation.page.ts          # Conversación con el avatar por tema
 │   │   │   │   │       ├── dialogue-hub.page.ts                 # Temas de conversación por idioma y nivel
@@ -214,7 +223,7 @@ apps/frontend-angular/                                           # Angular Micro
 │   │   │   │   │   │   ├── conversation-panel.component.ts      # Conversación con objetivos visibles
 │   │   │   │   │   │   ├── countdown-ring.component.ts          # Cuenta regresiva que no depende del color
 │   │   │   │   │   │   ├── flashcard.component.ts               # Tarjeta: se pide recordar antes de mostrar la respuesta
-│   │   │   │   │   │   ├── game-card.component.ts               # Tarjeta del juego con la habilidad que entrena
+│   │   │   │   │   │   ├── game-card.component.ts               # Tarjeta del juego con la habilidad que entrena · [2026-11-18] usa <aula-tint-card>
 │   │   │   │   │   │   ├── game-shell.component.ts              # Armazón común: preparar (idioma, nivel, dificultad) → jugar → terminar/abandonar → resumen
 │   │   │   │   │   │   ├── gap-fill.component.ts                # Completar las palabras que faltan
 │   │   │   │   │   │   ├── listening-game.component.ts          # Shadowing, dictado parcial, escucha y reformula y pregunta rápida (Strategy por modo)
@@ -262,7 +271,7 @@ apps/frontend-angular/                                           # Angular Micro
 │   │   │   │   ├── presentation/                                # Capa Presentación — pages (contenedor) + components (presentacional)
 │   │   │   │   │   ├── components/                              # Componentes presentacionales (input() / output(), sin servicios)
 │   │   │   │   │   │   ├── example-line.component.ts            # Ejemplo con IPA UK/US, traducción y sonido (texto con diccionario)
-│   │   │   │   │   │   ├── grammar-card.component.ts            # Ficha de un tema con sus secciones
+│   │   │   │   │   │   ├── grammar-card.component.ts            # Ficha de un tema con sus secciones · [2026-11-19] diseño docs/12: competencia MCER, foco pedagógico, fórmula canónica, estructuras +/–/? y corpus en tabla (IPA, traducción, audio)
 │   │   │   │   │   │   ├── grammar-example-form.component.ts    # [CREAR, VER DETALLE, EDITAR] Editar un ejemplo con vista previa de IPA y traducción
 │   │   │   │   │   │   ├── grammar-section-form.component.ts    # [CREAR, VER DETALLE, EDITAR] Editar una sección
 │   │   │   │   │   │   ├── grammar-section.component.ts         # Sección con icono y color: uso, fórmula, negativa, interrogativa, nota
@@ -274,7 +283,7 @@ apps/frontend-angular/                                           # Angular Micro
 │   │   │   │   └── grammar.routes.ts                            # Rutas lazy + providers (puerto → repositorio HTTP)
 │   │   │   ├── help/                                            # Funcionalidad: Centro de ayuda (FAQ, manual y Agente Guía)
 │   │   │   │   ├── application/                                 # Capa Aplicación — fachadas (casos de uso) y estado con signals
-│   │   │   │   │   ├── guide.facade.ts                          # [CREAR, LISTAR, VER DETALLE, EDITAR, ELIMINAR] Casos de uso: preguntar al Agente Guía (SSE)
+│   │   │   │   │   ├── guide.facade.ts                          # [CREAR, LISTAR, VER DETALLE, EDITAR, ELIMINAR] Casos de uso: preguntar al Agente Guía (SSE) · [2026-11-25] «Sesiones» de Soporte/Guía (índice local + GET /help/conversations/:id al abrir)
 │   │   │   │   │   └── help.facade.ts                           # [CREAR, LISTAR, VER DETALLE, EDITAR, ELIMINAR] Casos de uso: FAQ, manual y reindexado
 │   │   │   │   ├── domain/                                      # Capa Dominio — sin Angular HTTP ni router (solo Zod y funciones puras)
 │   │   │   │   │   ├── models/                                  # Tipos y esquemas Zod (contrato compartido con packages/shared-schemas)
@@ -310,11 +319,11 @@ apps/frontend-angular/                                           # Angular Micro
 │   │   │   │   │   ├── components/                              # Componentes presentacionales (input() / output(), sin servicios)
 │   │   │   │   │   │   ├── audio-controls.component.ts          # Reproducir, pausar, repetir línea y velocidad (0,75x / 1x)
 │   │   │   │   │   │   ├── audio-uploader.component.ts          # Subir el audio con límite de tamaño
-│   │   │   │   │   │   ├── collection-card.component.ts         # Tarjeta de colección
+│   │   │   │   │   │   ├── collection-card.component.ts         # Tarjeta de colección · [2026-11-18] usa <aula-tint-card>
 │   │   │   │   │   │   ├── lyrics-editor.component.ts           # Pegar la letra y revisar IPA y traducción por línea
 │   │   │   │   │   │   ├── practice-launcher.component.ts       # Elegir: completar letra, ordenar versos o marcar palabras
 │   │   │   │   │   │   ├── practice-link.component.ts           # Acceso a las prácticas de la canción
-│   │   │   │   │   │   ├── song-card.component.ts               # Canción con idioma, nivel y licencia visible
+│   │   │   │   │   │   ├── song-card.component.ts               # Canción con idioma, nivel y licencia visible · [2026-11-18] usa <aula-tint-card>
 │   │   │   │   │   │   └── sync-editor.component.ts             # [EDITAR] Tocar al ritmo para marcar el inicio de cada línea
 │   │   │   │   │   └── pages/                                   # Contenedores (inyectan la fachada, sin HTTP)
 │   │   │   │   │       ├── collection-detail.page.ts            # Detalle de una colección
@@ -324,22 +333,23 @@ apps/frontend-angular/                                           # Angular Micro
 │   │   │   │   └── music.routes.ts                              # Rutas lazy + providers (puerto → repositorio HTTP)
 │   │   │   ├── notifications/                                   # Funcionalidad: Notificaciones en tiempo real
 │   │   │   │   ├── application/                                 # Capa Aplicación — fachadas (casos de uso) y estado con signals
-│   │   │   │   │   └── notifications.facade.ts                  # [LISTAR, VER DETALLE, EDITAR] Casos de uso: listar, marcar leídas y contador
+│   │   │   │   │   └── notifications.facade.ts                  # [CREAR, LISTAR, EDITAR, ELIMINAR] Casos de uso: listar (filtro + «Cargar más»), marcar leídas, eliminar, borrar leídas, enviar aviso (ADMIN) y contador · optimista con reversión [RF-152]
 │   │   │   │   ├── domain/                                      # Capa Dominio — sin Angular HTTP ni router (solo Zod y funciones puras)
 │   │   │   │   │   ├── models/                                  # Tipos y esquemas Zod (contrato compartido con packages/shared-schemas)
-│   │   │   │   │   │   └── notifications.ts                     # Tipos y esquemas de Funcionalidad: Notificaciones en tiempo real
-│   │   │   │   │   └── notifications.repository.port.ts         # [LISTAR, VER DETALLE, EDITAR] Puerto: contrato del repositorio (clase abstracta + InjectionToken)
+│   │   │   │   │   │   └── notifications.ts                     # Tipos y esquemas Zod (Inbox con total/página, AnnouncementSchema) + reglas puras: receive, markOne, markAll, appendPage, removeOne, clearRead, hasMore, isInternalHref
+│   │   │   │   │   └── notifications.repository.port.ts         # [CREAR, LISTAR, EDITAR, ELIMINAR] Puerto: inbox(query), markRead, markAllRead, remove, clearRead, send, searchUsers, live
 │   │   │   │   ├── infrastructure/                              # Capa Infraestructura — HTTP, SSE y mapeadores
-│   │   │   │   │   ├── notifications.http-repository.ts         # [LISTAR, VER DETALLE, EDITAR] Adaptador: implementa el puerto con HttpClient hacia /api/* (único lugar con HTTP)
+│   │   │   │   │   ├── notifications.http-repository.ts         # [CREAR, LISTAR, EDITAR, ELIMINAR] Adaptador: implementa el puerto con HttpClient hacia /api/notifications/* (único lugar con HTTP; respuestas validadas con Zod)
 │   │   │   │   │   └── notifications.stream.ts                  # SSE con reconexión (Last-Event-ID)
 │   │   │   │   ├── presentation/                                # Capa Presentación — pages (contenedor) + components (presentacional)
 │   │   │   │   │   ├── components/                              # Componentes presentacionales (input() / output(), sin servicios)
 │   │   │   │   │   │   ├── notification-bell.element.ts         # Angular Element <aula-campana>: contador en el encabezado de Next.js
-│   │   │   │   │   │   └── notifications-menu.component.ts      # Campana del topbar con panel (igual que la de Next.js); se proyecta en <aula-portal-topbar>
+│   │   │   │   │   │   └── notifications-menu.component.ts      # Campana del topbar con panel (igual que la de Next.js); pulsar un aviso lo marca leído; se proyecta en <aula-portal-topbar>
 │   │   │   │   │   └── pages/                                   # Contenedores (inyectan la fachada, sin HTTP)
-│   │   │   │   │       └── notifications.page.ts                # Bandeja de notificaciones
+│   │   │   │   │       ├── notifications.page.ts                # [LISTAR, EDITAR, ELIMINAR] Bandeja: pestañas Todas/No leídas, «Cargar más», abrir, marcar, eliminar, «Borrar leídas» y acceso «Enviar aviso» (ADMIN)
+│   │   │   │   │       └── send-notification.page.ts            # [CREAR] [RF-152] /notificaciones/enviar (roleGuard ADMIN): destino todos/rol/usuario (buscador por nombre o correo con debounce 300 ms → GET /api/users?search=), título, mensaje, enlace interno y correo
 │   │   │   │   ├── notifications.providers.ts                   # Puerto → adaptador + fachada (los comparten la ruta y <aula-campana>)
-│   │   │   │   └── notifications.routes.ts                      # Rutas lazy + providers (puerto → repositorio HTTP)
+│   │   │   │   └── notifications.routes.ts                      # Rutas lazy + providers compartidos: bandeja (cualquier rol) y «enviar» (roleGuard ADMIN)
 │   │   │   ├── own-llm/                                         # Funcionalidad: LLM propio (corrector de redacciones, RF-144)
 │   │   │   │   ├── application/
 │   │   │   │   │   └── own-llm.facade.ts                        # [CREAR, LISTAR] Casos de uso: enviar la redacción y mostrar el resultado (signals)
@@ -445,6 +455,7 @@ apps/frontend-angular/                                           # Angular Micro
 │   │   │   │   ├── presentation/
 │   │   │   │   │   ├── components/
 │   │   │   │   │   │   ├── reading-sentence.component.ts        # pulsar una palabra abre su ficha (la coloca la página con `el`) · las palabras del banco se resaltan: punteado = aprendi…
+│   │   │   │   │   │   ── read-aloud-practice.component.ts     # [2026-11-24] «Trata de leer»: graba la frase actual → feedback de pronunciación palabra por palabra (diffWords del dictado)
 │   │   │   │   │   │   ├── reading-translation-pane.component.ts  # columna DERECHA del lector — la traducción al español frase a frase, con los mismos párrafos que el original
 │   │   │   │   │   │   └── reading-views.component.ts           # pills de las vistas de Lectura — Lecturas · Dictado · Libros clásicos (mismo átomo que las secciones de Actividades)
 │   │   │   │   │   ├── pages/
@@ -533,12 +544,20 @@ apps/frontend-angular/                                           # Angular Micro
 │   │   │   │   │   ├── button/
 │   │   │   │   │   │   ├── button.component.ts                  # Botón: variantes y estados (disabled / loading)
 │   │   │   │   │   │   └── button.stories.ts                    # [Sprint 11.2] Storybook: variantes, tamaños, loading y disabled
+│   │   │   │   │   ├── dictation-button/
+│   │   │   │   │   │   └── dictation-button.component.ts        # [CREAR] [2026-11-24] micrófono DENTRO del campo de los chats (Tutor IA, chat rápido, Guía/Soporte) · Web Speech API
+│   │   │   │   │   ├── flag/
+│   │   │   │   │   │   └── flag.component.ts                    # [CREAR] [2026-11-30] bandera SVG del idioma (Políglota) · nombre en aria-label/title · [LISTAR]
 │   │   │   │   │   ├── icon/
 │   │   │   │   │   │   ├── icon.component.ts                    # Icono SVG con etiqueta accesible
 │   │   │   │   │   │   └── icon.stories.ts                      # [Sprint 11.2] Storybook: icon (con y sin etiqueta accesible) con axe
 │   │   │   │   │   ├── ipa-label/
 │   │   │   │   │   │   ├── ipa-label.component.ts               # IPA con lang="xx-fonipa"
 │   │   │   │   │   │   └── ipa-label.stories.ts                 # [Sprint 11.2] Storybook: ipa-label (IPA UK y US) con axe
+│   │   │   │   │   ├── tour-button/
+│   │   │   │   │   ├── user-avatar/
+│   │   │   │   │   │   └── user-avatar.component.ts             # [VER DETALLE] [2026-11-25] avatar del alumno (BD, GET /profile/me) en Tutor, Diálogos y credencial pública + UserAvatarService (singleton)
+│   │   │   │   │   │   └── tour-button.component.ts             # [2026-11-25] «Recorrido guiado» con driver.js (carga diferida) sobre elementos [data-tour] · manual y artículo
 │   │   │   │   │   ├── level-tint/
 │   │   │   │   │   │   ├── level-tint.directive.ts              # `[aulaLevel]="'B1'"` publica `--lvl` (acento) y `--lvl-deep` (fondo oscuro) del nivel MCER en el elemento → los hijos se…
 │   │   │   │   │   │   └── level-tint.stories.ts                # tinte por nivel MCER (A1–C2) vía variables CSS `--lvl` / `--lvl-deep`
@@ -574,9 +593,15 @@ apps/frontend-angular/                                           # Angular Micro
 │   │   │   │   │   ├── pronunciation-button/
 │   │   │   │   │   │   ├── pronunciation-button.component.ts    # Botón de sonido con la voz del navegador del idioma
 │   │   │   │   │   │   └── pronunciation-button.stories.ts      # [Sprint 11.2] Storybook: pronunciation-button (reposo · reproduciendo · sin voz) con axe
+│   │   │   │   │   ├── rich-text/
+│   │   │   │   │   │   └── rich-text.component.ts               # [CREAR] [2026-11-30] RTE (negrita, título, listas → Markdown) + vista previa · «Mensaje» de Enviar aviso · [CREAR | EDITAR]
 │   │   │   │   │   ├── text-import/
 │   │   │   │   │   │   ├── text-import.component.ts             # «Importar desde archivo o enlace» — PDF, Word, texto o imagen (OCR) y URL → emite el texto leído para rellenar un formul…
 │   │   │   │   │   │   └── text-import.stories.ts               # importar texto desde archivo (PDF/Word/imagen) o enlace
+│   │   │   │   │   ├── stat-card/
+│   │   │   │   │   │   └── stat-card.component.ts               # [LISTAR] [2026-11-25] KPI = <StatCard> de Next.js (etiqueta, cifra, icono en cuadro tintado, tono) → Mis certificados
+│   │   │   │   │   ├── tint-card/
+│   │   │   │   │   │   └── tint-card.component.ts               # [2026-11-18] tarjeta de catálogo ÚNICA (cabecera teñida sin verde: chips · título · «EN Inglés»; cuerpo proyectado; pie con botón primario) → juegos, diálogos, canciones y colecciones
 │   │   │   │   │   ├── title-gloss/
 │   │   │   │   │   │   ├── title-gloss.component.ts             # bajo el título de una actividad o recurso → idioma · /IPA/ · 🔊 · traducción al español
 │   │   │   │   │   │   └── title-gloss.stories.ts               # título en el idioma original con su IPA y traducción debajo
@@ -640,6 +665,7 @@ apps/frontend-angular/                                           # Angular Micro
 │   │   │       ├── .gitkeep                                     # Se llena cuando 2+ funcionalidades necesiten la misma función pura
 │   │   │       ├── async-state.ts                               # Máquina de estados carga → éxito / vacío / error con signals (las 5 fachadas)
 │   │   │       ├── event-source.ts                              # EventSource (SSE) como Observable tipado (Notifications y Reports) + parser puro parseSseText
+│   │   │       ├── guided-tour.ts                               # [2026-11-25] respuesta FAQ/manual (BD) → pasos driver.js que resaltan los enlaces reales del menú («Muéstrame cómo» en Soporte y Guía)
 │   │   │       └── sse-post.ts                                  # POST con respuesta SSE en streaming (Tutor IA y Agente Guía)
 │   │   ├── app.component.ts                                     # Marco del portal igual que (portal)/layout.tsx de Next.js: sidebar + topbar + router-outlet
 │   │   ├── app.config.ts                                        # Providers globales: router, HttpClient, i18n, tema y zoneless
@@ -734,9 +760,13 @@ apps/frontend-angular/                                           # Angular Micro
 │   │       │   └── song-upload.page.spec.ts                     # Prueba del contenedor: carga, vacío y error
 │   │       ├── notifications/
 │   │       │   ├── notifications.http-repository.spec.ts        # Prueba con msw: peticiones, errores y mapeo DTO → modelo
-│   │       │   └── notifications.page.spec.ts                   # Prueba del contenedor: carga, vacío y error
+│   │       │   ├── notifications.page.spec.ts                   # Prueba del contenedor: carga, vacío, error, eliminar, filtro «No leídas» y acceso del ADMIN
+│   │       │   └── send-notification.page.spec.ts               # [RF-152] formulario del ADMIN: inválido no envía; a un rol envía solo `role`; a un usuario lo busca, oculta inactivos y envía su UUID
 │   │       ├── own-llm/
 │   │       │   └── writing-corrector.page.spec.ts               # Prueba del contenedor: carga, vacío y error
+│   │       │   (unit) own-llm.chunks.spec.ts                    # [2026-11-24] chunkText/mergeCorrections (textos largos por trozos) y qualityReport (Guiraud)
+│   │       │   (unit) own-llm.chunks.spec.ts · quoteParts         # [2026-11-24] citas de la explicación: error (rojo) / forma correcta (azul)
+│   │       ├── music/ (unit) lyric-gap.spec.ts                  # [2026-11-24] «Completa la letra»: lyricGap (hueco cada 3 versos) y gapAnswerOk (escrito o dictado)
 │   │       ├── payments/
 │   │       │   ├── order-checkout.page.spec.ts                  # Prueba del contenedor: carga, vacío y error
 │   │       │   ├── payments.http-repository.spec.ts             # Prueba con msw: peticiones, errores y mapeo DTO → modelo
@@ -794,7 +824,8 @@ apps/frontend-angular/                                           # Angular Micro
 │   │   │   ├── music/
 │   │   │   │   └── music.facade.spec.ts                         # Prueba de la fachada: casos de uso y transiciones de estado con signals
 │   │   │   ├── notifications/
-│   │   │   │   └── notifications.facade.spec.ts                 # Prueba de la fachada: casos de uso y transiciones de estado con signals
+│   │   │   │   ├── notifications.facade.spec.ts                 # Prueba de la fachada: casos de uso, filtro, «Cargar más», eliminar y enviar con signals
+│   │   │   │   └── notifications.model.spec.ts                  # [RF-152] reglas puras (appendPage, removeOne, clearRead, hasMore) y AnnouncementSchema (UUID, enlaces internos)
 │   │   │   ├── payments/
 │   │   │   │   ├── order.facade.spec.ts                         # Prueba de la fachada: casos de uso y transiciones de estado con signals
 │   │   │   │   └── payments.facade.spec.ts                      # Prueba de la fachada: casos de uso y transiciones de estado con signals
@@ -908,7 +939,7 @@ apps/frontend-angular/                                           # Angular Micro
 | Certificados | `features/certificates/` | Rewrite del shell | RF-32 · RF-93 |
 | Centro de ayuda y Agente Guía | `features/help/` | Rewrite + Angular Element `<aula-guia-widget>` | RF-94 a RF-97 |
 | Foros por lección | `features/forums/` | Rewrite del shell | RF-72 |
-| Notificaciones en tiempo real | `features/notifications/` | Rewrite + Angular Element `<aula-campana>` | RF-62 |
+| Notificaciones en tiempo real | `features/notifications/` | Rewrite + Angular Element `<aula-campana>` | RF-61 · RF-62 · RF-152 |
 | Tutor IA y plan de estudio | `features/assistant/` · `features/feedback/` | Rewrite del shell | RF-57 · RF-58 |
 | Exportación de reportes | `features/reports/` | Angular Element `<aula-exportar>` | RF-66 |
 | Juegos y actividades | `features/games/` | Rewrite del shell (`/juegos`) | RF-98 a RF-105 |

@@ -8,6 +8,7 @@ import {
   socialLinksOf,
   type SocialUrlField,
 } from '../../domain/value-objects/social-links.vo'; // [2026-10-28]: redes sociales del perfil
+import type { AvatarConfig } from '../../domain/entities/user.entity';
 // [Use Case GetProfile]: perfil propio + estadísticas de aprendizaje (cursos inscritos y nivel MCER) | [Patrón]: Query (CQRS-lite) + Read Model | [Principio]: SRP + DIP
 
 export type PublicProfile = {
@@ -25,6 +26,8 @@ export type PublicProfile = {
   level: string | null; // Nivel MCER: mayor certificado obtenido, si no el mayor nivel de los cursos inscritos
   isActive: boolean;
   createdAt: Date;
+  avatarConfig: AvatarConfig | null; // [2026-11-25]: avatar guardado en la BD (null = por defecto)
+  profilePhoto: string | null; // [2026-11-26]: foto del perfil (data URL) · solo la ve su dueño
 } & Record<SocialUrlField, string | null>; // [2026-10-28]: linkedinUrl/twitterUrl/spotifyUrl/youtubeUrl (null = sin configurar)
 
 // `const` + regex (JS): solo niveles MCER válidos (los cursos legacy tienen categorías no MCER) | [Principio]: SSOT del formato
@@ -65,6 +68,8 @@ export class GetProfileUseCase {
       ...stats, // `...` spread (ES2018): enrolledCourses + level
       isActive: user.isActive,
       createdAt: user.createdAt,
+      avatarConfig: user.avatarConfig ?? null,
+      profilePhoto: user.profilePhoto ?? null,
     };
   }
 

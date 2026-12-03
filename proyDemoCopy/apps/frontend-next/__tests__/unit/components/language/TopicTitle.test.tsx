@@ -22,6 +22,7 @@ describe("TopicTitle", () => {
     );
     expect(await screen.findAllByText("The family")).toHaveLength(2);
     expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/· La familia/)).toBeNull(); // [2026-11-28]: el español ya está en el título de la página → no se repite
   });
 
   it("modo degradado: muestra el tema original en español, sin IPA ni «· La familia» repetido", async () => {

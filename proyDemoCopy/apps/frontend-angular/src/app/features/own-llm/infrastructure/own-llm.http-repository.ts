@@ -37,6 +37,11 @@ export class OwnLlmHttpRepository extends OwnLlmRepository {
     return this.http.post<{ language: string }>(`${this.api}/vocabulary/lookup/detect`, { text }).pipe(map((r) => r.language));
   }
 
+  // [estimateLevel · 2026-11-25]: POST /ai/own-llm/level → { level } (FastAPI level-classifier en modo rápido) | `map` (RxJS): solo el nivel
+  estimateLevel(text: string, language: string): Observable<string> {
+    return this.http.post<{ level: string }>(`${this.base}/level`, { text, language }).pipe(map((r) => r.level));
+  }
+
   scope(): Observable<WritingScope> {
     return this.http.get<unknown>(`${this.base}/scope`).pipe(map((r) => WritingScopeSchema.parse(r)));
   }

@@ -3,6 +3,7 @@ import { apiFetch } from "./api-client";
 import { getCurrentAccessToken } from "./auth";
 import { ApiError } from "./errors";
 import { ACTIVITY_ROUTES as R, DECK_GAMES, withReturnTo } from "./activity-kinds"; // [2026-10-24 · SSOT]: rutas Ver/Editar compartidas con «Crear actividad»
+import { isReadingGenre, READING_GENRE_LABEL } from "./reading"; // [2026-11-22]: género de la lectura en la columna «Tipo»
 // [activities-api · 2026-10-23]: secciones de Actividades (práctica, juegos, música, diálogos, poliglota y gramática) — una SSOT para la página del estudiante
 // (/actividades, pestañas como Recursos) y para Gestión → Actividades (tabla con Ver · Editar · Eliminar)
 // [Patrón]: Configuration Object + Adapter (cada listado de NestJS → fila común) + Strategy (lista pública / lista propia / borrado por sección)
@@ -20,6 +21,7 @@ export interface ActivityRow {
   language: string | null;
   level: string | null;
   status?: "draft" | "published" | "review" | "rejected" | string;
+  type?: string; // [2026-11-22]: «Tipo» de la fila (Diálogos: biblioteca o tema de conversación · Lectura: lectura/dictado · género) → columna de la tabla de Gestión
   blockers?: string[]; // [2026-10-24]: lo que falta para publicar (Música: license | lyrics) → la tabla deshabilita «Publicar» y lo explica
   viewHref: string;
   editHref: string;
@@ -44,12 +46,19 @@ interface TabDef {
 const statusPatch = (base: string) => (id: string, publish: boolean) => [{ path: `${base}/${enc(id)}`, body: { status: publish ? "published" : "draft" } }];
 
 // [Formas mínimas de las respuestas]: solo lo que se usa
-type Named = { id: string; title: string; status?: string; blockers?: string[]; levelStatus?: string; language?: string | null; level?: string | null; levels?: string[]; artist?: string; description?: string; summary?: string };
+type Named = { id: string; title: string; kind?: string; genre?: string; skill?: string; category?: string; status?: string; blockers?: string[]; levelStatus?: string; language?: string | null; level?: string | null; levels?: string[]; artist?: string; description?: string; summary?: string };
 
 const enc = encodeURIComponent;
+const TOPIC_PREFIX = "topic:"; // [2026-11-22]: filas de «Tema de conversación» en la pestaña Diálogos
+// [Subtipos · 2026-11-26 · pedido del usuario «filtrar Práctica y Poliglota por vocabulario, gramática, frases…»]: valor de la BD → texto del filtro «Tipo» | [Patrón]: Lookup Table
+const PRACTICE_SKILL_LABEL: Readonly<Record<string, string>> = { structure: "Estructura", grammar: "Gramática", vocabulary: "Vocabulario" };
+const POLYGLOT_CATEGORY_LABEL: Readonly<Record<string, string>> = { vocabulary: "Vocabulario", phrases: "Frases", numbers: "Números", grammar: "Gramática", other: "Otros" };
+// [2026-11-26]: géneros musicales (espejo de SONG_GENRES de NestJS) → «Tipo» de la canción en los filtros
+const SONG_GENRE_LABEL: Readonly<Record<string, string>> = { pop: "Pop", rock: "Rock", ballad: "Balada", folk: "Folk", jazz: "Jazz", blues: "Blues", reggae: "Reggae", latin: "Latina", hiphop: "Hip hop / Rap", electronic: "Electrónica", classical: "Clásica", children: "Infantil", country: "Country", soul: "Soul / R&B", other: "Otro" };
+const DIALOGUE_TYPE_LABEL = { library: "Biblioteca de diálogos", topic: "Tema de conversación" } as const; // Mismos textos que DIALOGUE_TYPES (activity-kinds)
 const get = (path: string, bearer?: string) => apiFetch<Named[]>(path, { bearer });
 // [rows]: respuesta → filas (las propias incluyen borradores; las públicas solo publicadas) | Función pura
-const rows = (xs: Named[], scope: ActivityScope, view: (x: Named) => string, edit: (x: Named) => string): ActivityRow[] =>
+const rows = (xs: Named[], scope: ActivityScope, view: (x: Named) => string, edit: (x: Named) => string, type?: (x: Named) => string): ActivityRow[] =>
   xs
     .filter((x) => scope === "mine" || !x.status || x.status === "published")
     .map((x) => ({
@@ -59,6 +68,7 @@ const rows = (xs: Named[], scope: ActivityScope, view: (x: Named) => string, edi
       language: x.language ?? null,
       level: x.level ?? x.levels?.join(", ") ?? null,
       status: x.status,
+      ...(type ? { type: type(x) } : {}), // [2026-11-22]: solo las secciones que tienen tipo
       ...(x.blockers ? { blockers: x.blockers } : {}), // `...(cond ? {} : {})` (ES2018): la clave solo existe si NestJS la envía
       viewHref: view(x),
       editHref: edit(x),
@@ -99,7 +109,7 @@ export const ACTIVITY_TABS: Readonly<Record<ActivityTab, TabDef>> = {
     icon: Puzzle,
     description: "Ejercicios (opción múltiple, huecos, ordenar, marcar errores…) con contenidos vinculados: vocabulario, juegos, canciones y diálogos.",
     create: { href: "/practica/constructor", label: "Crear actividad" },
-    list: async (scope, b) => rows(await get(`/practice/activities${scope === "mine" ? "?mine=true" : ""}`, b), scope, (x) => R.practice.view(x.id), (x) => R.practice.edit(x.id)),
+    list: async (scope, b) => rows(await get(`/practice/activities${scope === "mine" ? "?mine=true" : ""}`, b), scope, (x) => R.practice.view(x.id), (x) => R.practice.edit(x.id), (x) => PRACTICE_SKILL_LABEL[x.skill ?? ""] ?? "Práctica"),
     remove: "/practice/activities/:id",
     removeNote: "La actividad se archiva y deja de verse.",
     publish: statusPatch("/practice/activities"),
@@ -121,6 +131,7 @@ export const ACTIVITY_TABS: Readonly<Record<ActivityTab, TabDef>> = {
           language: d.language,
           level: d.level,
           status: d.status,
+          type: g?.label ?? d.gameType, // [2026-11-26]: «Tipo» = el juego (filtro por tipo de juego)
           viewHref: `/juegos/${g?.route ?? ""}?mazo=${enc(d.id)}&lang=${enc(d.language)}`,
           editHref: R.games.edit(d.id), // [2026-10-27]: antes "" → la fila no tenía «Editar» (título, juego, nivel y palabras)
         };
@@ -134,6 +145,7 @@ export const ACTIVITY_TABS: Readonly<Record<ActivityTab, TabDef>> = {
           language: null,
           level: null,
           status: g.status,
+          type: GAMES[g.type]!.title, // [2026-11-26]: «Tipo» = el juego del catálogo
           viewHref: `/juegos/${GAMES[g.type]!.route}`,
           editHref: `/admin/activities/juegos/${enc(g.type)}`,
         })),
@@ -147,7 +159,7 @@ export const ACTIVITY_TABS: Readonly<Record<ActivityTab, TabDef>> = {
     icon: Music,
     description: "Canciones con letra, IPA, traducción y karaoke sincronizado.",
     create: { href: "/musica/subir", label: "Subir canción" }, // Asistente Angular: la letra se importa de archivo/URL/audio en el mismo formulario
-    list: async (scope, b) => rows(await get(`/music/songs${scope === "mine" ? "?mine=true" : ""}`, b), scope, (x) => R.music.view(x.id), (x) => R.music.edit(x.id)),
+    list: async (scope, b) => rows(await get(`/music/songs${scope === "mine" ? "?mine=true" : ""}`, b), scope, (x) => R.music.view(x.id), (x) => R.music.edit(x.id), (x) => SONG_GENRE_LABEL[x.genre ?? ""] ?? "Sin género"),
     remove: "/music/songs/:id",
     removeNote: "La canción y su audio se retiran.",
     // [Máquina de estados de Music]: borrador → revisión → publicada (publicar lo decide el ADMIN) · despublicar = volver a borrador
@@ -167,9 +179,12 @@ export const ACTIVITY_TABS: Readonly<Record<ActivityTab, TabDef>> = {
     description: "Diálogos con IPA y traducción, y conversación con el avatar.",
     create: { href: "/dialogos/subir", label: "Crear diálogo" },
     // [2026-10-24]: el diálogo no tiene `status` → «publicado» = nivel confirmado (visible en la biblioteca) · «borrador» = nivel estimado
-    list: async (scope, b) =>
-      rows((await get(`/dialogues${scope === "mine" ? "?mine=true" : ""}`, b)).map((x) => ({ ...x, status: x.levelStatus === "confirmed" ? "published" : "draft" })), scope, (x) => R.dialogues.view(x.id), (x) => R.dialogues.edit(x.id)),
-    remove: "/dialogues/:id",
+    // [2026-11-22]: + «Temas de conversación» (tabla dialogue_topics) → antes no salían en Gestión; la columna «Tipo» distingue ambos | id con prefijo `topic:` (como los mazos de Juegos) → borrar sabe qué ruta usar
+    list: async (scope, b) => [
+      ...rows((await get(`/dialogues${scope === "mine" ? "?mine=true" : ""}`, b)).map((x) => ({ ...x, status: x.levelStatus === "confirmed" ? "published" : "draft" })), scope, (x) => R.dialogues.view(x.id), (x) => R.dialogues.edit(x.id), () => DIALOGUE_TYPE_LABEL.library),
+      ...rows((await get("/dialogues/topics", b).catch(() => [] as Named[])).map((x) => ({ ...x, id: `${TOPIC_PREFIX}${x.id}`, status: undefined })), scope, (x) => `/dialogos/conversar/${enc(x.id.slice(TOPIC_PREFIX.length))}`, () => "", () => DIALOGUE_TYPE_LABEL.topic),
+    ],
+    remove: (id) => (id.startsWith(TOPIC_PREFIX) ? `/dialogues/topics/${enc(id.slice(TOPIC_PREFIX.length))}` : "/dialogues/:id"),
     removeNote: "El diálogo se retira de la biblioteca.",
     publish: (id, publish) => [{ path: `/dialogues/${enc(id)}/status`, body: { status: publish ? "published" : "draft" } }],
   },
@@ -178,7 +193,7 @@ export const ACTIVITY_TABS: Readonly<Record<ActivityTab, TabDef>> = {
     icon: Globe,
     description: "Un tema en los siete idiomas lado a lado, con IPA.",
     create: { href: "/admin/activities/new?tab=polyglot", label: "Crear tema" }, // [2026-11-11]: misma página que el resto
-    list: async (scope, b) => rows(await get("/polyglot/topics", b), scope, (x) => R.polyglot.view(x.id), (x) => R.polyglot.edit(x.id)),
+    list: async (scope, b) => rows(await get("/polyglot/topics", b), scope, (x) => R.polyglot.view(x.id), (x) => R.polyglot.edit(x.id), (x) => POLYGLOT_CATEGORY_LABEL[x.category ?? ""] ?? "Otros"),
     remove: "/polyglot/topics/:id",
     removeNote: "El tema se archiva.",
     publish: statusPatch("/polyglot/topics"),
@@ -199,7 +214,11 @@ export const ACTIVITY_TABS: Readonly<Record<ActivityTab, TabDef>> = {
     icon: BookOpenText,
     description: "Textos por género (cuento, fábula, poema, noticia…) con traducción por frase, IPA, audio con resaltado y marcador de lectura.",
     create: { href: "/admin/activities/new?tab=reading", label: "Crear lectura" },
-    list: async (scope, b) => rows(await get(`/reading/texts${scope === "mine" ? "?mine=true" : ""}`, b), scope, (x) => R.reading.view(x.id), (x) => R.reading.edit(x.id)),
+    list: async (scope, b) =>
+      rows(await get(`/reading/texts${scope === "mine" ? "?mine=true" : ""}`, b), scope, (x) => R.reading.view(x.id), (x) => R.reading.edit(x.id), (x) =>
+        // «Tipo» = Lectura/Dictado · género (Cuento, Poema, Fauna…) | `filter(Boolean)` (ES5): sin piezas vacías
+        [x.kind === "dictation" ? "Dictado" : "Lectura", isReadingGenre(x.genre) ? READING_GENRE_LABEL[x.genre] : ""].filter(Boolean).join(" · "),
+      ),
     remove: "/reading/texts/:id",
     removeNote: "La lectura se retira y deja de verse.",
     publish: statusPatch("/reading/texts"),

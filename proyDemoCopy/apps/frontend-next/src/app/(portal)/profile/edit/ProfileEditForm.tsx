@@ -4,6 +4,8 @@ import { isLocale } from "@aula/shared-i18n"; // [Type guard]: ¿el idioma prefe
 import { PHONE_MAX_LENGTH, PHONE_PLACEHOLDER } from "@aula/shared-schemas"; // [2026-10-24]: límites/ejemplo del teléfono compartidos con registro y Gestión | [Principio]: SSOT
 import { usePreferences } from "@/components/layout/PreferencesProvider";
 import { updateProfileAction, type ProfileFormState } from "./actions"; // [Server Action]: mutación en el servidor
+import { ProfilePictureView } from "./ProfilePicture"; // [2026-11-27]: misma foto del perfil que la tarjeta del avatar
+import type { AvatarConfigData, ProfilePicture } from "@/lib/profile-api";
 import { SOCIAL_META, SOCIAL_NETWORKS, SOCIAL_URL_MAX_LENGTH, socialUrlField, type SocialUrlField } from "@/types/profile"; // [2026-10-28]: redes sociales del docente (SSOT)
 // [ProfileEditForm]: tarjeta "Datos personales" de NeuroLearning (cabecera con avatar + estadísticas + campos + Guardar datos) | [Patrón]: Presentational + Uncontrolled inputs (defaultValue del servidor) | [Principio]: SRP + KISS | [Paradigma]: Declarativo
 
@@ -22,6 +24,8 @@ interface ProfileEditFormProps {
   social: Partial<Record<SocialUrlField, string | null>>; // [2026-10-28]: enlaces actuales (LinkedIn, X, Spotify, YouTube) | `Partial`: backend anterior sin los campos
   enrolledCourses: number;
   level: string | null;
+  // [2026-11-27 · «no tiene la opción para subir la foto»]: la foto del perfil (o avatar/iniciales) también se ve aquí con un enlace a «Adjuntar foto»
+  picture?: { kind?: ProfilePicture; photo?: string | null; config?: AvatarConfigData | null };
 }
 
 const TIMEZONES = ["America/Bogota", "America/Lima", "America/Mexico_City", "America/Argentina/Buenos_Aires", "Europe/Madrid"] as const; // IANA (tz database)
@@ -41,7 +45,7 @@ const textareaClass = `${controlBase} resize-none`;
 // [initials]: "Ana Pérez" → "AP" | [Paradigma]: Funcional (pura) | `?.` + `??` (ES2020): tolera nombres vacíos
 const initials = (a: string, b: string) => `${a.trim()[0] ?? ""}${b.trim()[0] ?? ""}`.toUpperCase() || "?";
 
-export function ProfileEditForm({ firstName, lastName, email, roleLabel, section, isStudent, phone, bio, timezone, preferredLanguage, social, enrolledCourses, level }: ProfileEditFormProps) {
+export function ProfileEditForm({ firstName, lastName, email, roleLabel, section, isStudent, phone, bio, timezone, preferredLanguage, social, enrolledCourses, level, picture }: ProfileEditFormProps) {
   const { t, locale, setLocale } = usePreferences();
   const p = t.profile; // Alias de textos del perfil
   // [useActionState]: [estadoDevuelto, actionParaElForm, pending] | reemplaza varios useState + useCallback
@@ -65,9 +69,13 @@ export function ProfileEditForm({ firstName, lastName, email, roleLabel, section
 
       {/* Cabecera con avatar: iniciales sobre el degradado morado de marca */}
       <div className="mb-4 flex items-center gap-3 rounded-xl bg-muted p-3">
-        <div className="grid size-[52px] shrink-0 place-items-center rounded-full bg-gradient-brand text-lg font-bold text-white" aria-hidden>
-          {initials(firstName, lastName)}
-        </div>
+        {picture ? (
+          <ProfilePictureView kind={picture.kind} photo={picture.photo} config={picture.config} initials={initials(firstName, lastName)} className="size-[52px]" />
+        ) : (
+          <div className="grid size-[52px] shrink-0 place-items-center rounded-full bg-gradient-brand text-lg font-bold text-white" aria-hidden>
+            {initials(firstName, lastName)}
+          </div>
+        )}
         <div className="min-w-0">
           <div className="truncate text-sm font-bold">
             {firstName} {lastName}
@@ -75,6 +83,9 @@ export function ProfileEditForm({ firstName, lastName, email, roleLabel, section
           <div className="break-all text-[11px] text-muted-foreground">
             {email} • {roleLabel}
           </div>
+          {/* [2026-11-27 · pedido del usuario «no deja subir ninguna imagen»]: `<label htmlFor>` (HTML) en vez de `<a href="#…">` → abre el selector de archivos
+              del campo de la tarjeta «Avatar» (antes solo saltaba hasta él) y la foto se guarda al elegirla */}
+          <label htmlFor="profile-photo-file" className="cursor-pointer text-xs font-semibold text-primary hover:underline">Subir o cambiar foto</label>
         </div>
       </div>
 
@@ -119,6 +130,11 @@ export function ProfileEditForm({ firstName, lastName, email, roleLabel, section
               <input id="lastName" name="lastName" autoComplete="family-name" defaultValue={lastName} maxLength={80} required className={controlClass} {...ariaFor("lastName", errors.lastName)} />
             </Field>
           </div>
+
+          {/* [2026-11-27 · «falta el campo tipo de usuario»]: Estudiante · Docente · Administrador — solo lectura (el rol lo asigna un administrador en Gestión → Usuarios) */}
+          <Field id="userType" label="Tipo de usuario" hint="Lo asigna un administrador.">
+            <input id="userType" value={roleLabel} readOnly className={controlClass} aria-describedby="userType-hint" />
+          </Field>
 
           <Field id="email" label={p.email} hint={p.emailHint}>
             {/* readOnly (HTML): visible y copiable pero no editable; no se envía cambio al backend */}

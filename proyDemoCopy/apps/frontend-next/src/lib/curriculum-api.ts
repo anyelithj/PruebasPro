@@ -47,6 +47,15 @@ export async function listTopicGroups(filters: CurriculumFilters = {}): Promise<
   return apiFetch<TopicGroup[]>(`/curriculum/by-topic${toQuery(filters)}`, { bearer: await bearer() });
 }
 
+// [GrammarSheet · 2026-11-22]: ficha de gramática publicada (módulo NestJS Grammar, tabla grammar_topics) que Recursos → Regla gramatical lista junto a las reglas del currículo
+export interface GrammarSheet { id: string; title: string; summary: string; language: string | null; levels: string[]; status: string }
+// [listGrammarSheets]: GET /grammar/topics (el backend ya oculta borradores al estudiante) + filtro `published` aquí → Recursos solo muestra lo publicado también al personal
+// [Patrón]: Gateway (API client) | [Principio]: SRP | [Paradigma]: Funcional (filter puro)
+export async function listGrammarSheets(filters: { language?: string; level?: string } = {}): Promise<GrammarSheet[]> {
+  const all = await apiFetch<GrammarSheet[]>(`/grammar/topics${toQuery(filters)}`, { bearer: await bearer() });
+  return all.filter((t) => t.status === "published");
+}
+
 // [Query]: GET /curriculum con filtros → solo se envían los definidos (URL corta, caché de CDN posible)
 export async function listCurriculum(filters: CurriculumFilters = {}): Promise<PaginatedCurriculum> {
   return apiFetch<PaginatedCurriculum>(`/curriculum${toQuery(filters)}`, { bearer: await bearer() });

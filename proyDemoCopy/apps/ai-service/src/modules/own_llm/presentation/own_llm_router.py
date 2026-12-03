@@ -22,7 +22,6 @@ from src.modules.own_llm.application.schemas.writing_response import (
     WritingResponse,
 )
 from src.modules.own_llm.application.schemas.corrector_io import CorrectorInput, CorrectorResponse
-from src.modules.own_llm.application.schemas.writing_request import OWN_MODEL_LANGUAGES
 from src.modules.own_llm.application.use_cases.correct_sentence import CorrectSentenceUseCase
 from src.modules.feedback.infrastructure.clients.rag_retriever import rag_references  # [Tarea 9]: adaptador RAG compartido
 from src.modules.own_llm.application.use_cases.correct_writing import CorrectWritingUseCase
@@ -40,9 +39,9 @@ def get_correct_use_case() -> CorrectWritingUseCase:
 
 
 def get_corrector_use_case() -> CorrectSentenceUseCase:
-    """[Anexo A]: MISMO cliente y cadena que el corrector de redacciones (modelo propio → base) + traductor de LanguageTools."""
+    """[Anexo A]: MISMO cliente y ModelRouter que el corrector de redacciones + traductor de LanguageTools."""
     corrector = get_writing_corrector()
-    return CorrectSentenceUseCase(corrector.llm, corrector.chain, get_translate_use_case(), partial(rag_references, purpose="corrector"))
+    return CorrectSentenceUseCase(corrector.llm, corrector.router, get_translate_use_case(), partial(rag_references, purpose="corrector"))
 
 
 def get_model_card_use_case() -> GetModelCardUseCase:
@@ -74,7 +73,7 @@ async def corrector(
     _user: CurrentUserDep,
     use_case: Annotated[CorrectSentenceUseCase, Depends(get_corrector_use_case)],
 ) -> CorrectorResponse:
-    return await use_case.execute(payload, OWN_MODEL_LANGUAGES)  # Nunca 503: sin LLM responde con las reglas
+    return await use_case.execute(payload)  # Nunca 503: sin LLM responde con las reglas
 
 
 @router.get("/scope", response_model=ScopeResponse, summary="Idiomas y niveles que corrige el modelo")

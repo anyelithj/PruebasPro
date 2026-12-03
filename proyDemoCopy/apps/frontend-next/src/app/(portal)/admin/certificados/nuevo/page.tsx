@@ -27,8 +27,8 @@ export default async function NewCertificatePage() {
           Emisión manual (excepción): no exige el 100 % del curso ni el examen final. El motivo queda en la auditoría y el certificado se ancla en Sepolia en segundo plano. Lo habitual es que el sistema lo emita solo al aprobar el examen con el cierre académico validado.
         </p>
       </header>
-      <section className="surface p-5">
-        <CertActionForm action={manualIssueAction} submitLabel="Emitir certificado" confirm="¿Emitir el certificado sin los requisitos habituales?">
+      {/* [2026-11-24 · pedido del usuario]: la tarjeta la pone CertActionForm (submitEnd) → «Cancelar» y «Crear certificado» quedan FUERA, a la derecha y en btn-lg */}
+      <CertActionForm action={manualIssueAction} submitLabel="Crear certificado" submitEnd cancelHref="/admin/certificados" confirm="Vas a emitir este certificado sin que el alumno haya completado el curso ni aprobado el examen final. ¿Quieres continuar?">
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="space-y-1 text-sm">
               Correo del alumno <span className="req" aria-hidden>*</span>
@@ -47,7 +47,6 @@ export default async function NewCertificatePage() {
             <textarea name="reason" required minLength={5} maxLength={500} rows={3} className="control w-full" placeholder="p. ej. fallo técnico al guardar el examen final" />
           </label>
         </CertActionForm>
-      </section>
     </div>
   );
 }

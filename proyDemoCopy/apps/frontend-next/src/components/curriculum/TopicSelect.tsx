@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { curatedTopicsAllLevels, textLevel, topicLevel, type TopicGroup } from "@/config/curriculum-topics";
 import { slugify } from "@/lib/slug";
+import { READING_GENRE_LABEL, type ReadingGenre } from "@/lib/reading"; // [2026-11-22]: grupos por género en «Tema» de Lectura
 import { TopicTitle } from "@/components/language/TopicTitle";
 import type { CefrLevel } from "@/types/courses";
 import type { CurriculumItemKind, CurriculumSkill, CurriculumTopic } from "@/types/curriculum";
@@ -30,8 +31,8 @@ export function useCatalogTopics({ language, level, skill, kind }: TopicQuery): 
     const controller = new AbortController();
     const qs = new URLSearchParams({ language, level, skill, kind, limit: "50" }); // El backend admite máx. 50
     fetch(`/api/curriculum/topics?${qs}`, { signal: controller.signal })
-      .then((r) => (r.ok ? (r.json() as Promise<CurriculumTopic[]>) : []))
-      .then((list) => setTopics({ key: comboKey, list }))
+      .then((r) => (r.ok ? r.json() : null))
+      .then((b) => setTopics({ key: comboKey, list: listOf<CurriculumTopic>(b) })) // [2026-11-23]: sobre o array (ver `listOf`)
       .catch(() => undefined); // Sin temario se puede escribir «Otro tema»
     return () => controller.abort();
   }, [comboKey, language, level, skill, kind]);
@@ -95,12 +96,11 @@ export function TopicSelect({ id, value, custom, onChange, groups, ready, langua
         <option value={OTHER_TOPIC}>Otro tema (escribirlo)…</option>
       </select>
       {/* [Evaluar · 2026-11-09]: nivel del tema frente al nivel elegido (texto + icono, no solo color) */}
-      {onLevelChange !== undefined && value.trim().length >= 2 && (
+      {/* [2026-11-27 · pedido del usuario «quite ✓ Tema de nivel A1: coincide…»]: solo se avisa cuando NO coincide (o el tema es libre) */}
+      {onLevelChange !== undefined && value.trim().length >= 2 && !(topicLvl && level === topicLvl) && (
         <p role="status" className={`type-meta ${topicLvl && level && topicLvl !== level ? "text-tone-warning" : "text-muted-foreground"}`}>
           {topicLvl
-            ? level === topicLvl
-              ? `✓ Tema de nivel ${topicLvl}: coincide con el nivel elegido.`
-              : `⚠ Este tema es de nivel ${topicLvl} y el nivel elegido es ${level || "—"}.`
+            ? `⚠ Este tema es de nivel ${topicLvl} y el nivel elegido es ${level || "—"}.`
             : "Tema libre: el nivel no se detecta automáticamente; comprueba que corresponda al nivel elegido."}
           {topicLvl && level && topicLvl !== level && (
             <button type="button" className="ml-2 font-semibold text-primary underline" onClick={() => onLevelChange(topicLvl)}>Usar {topicLvl}</button>
@@ -113,6 +113,36 @@ export function TopicSelect({ id, value, custom, onChange, groups, ready, langua
       )}
     </div>
   );
+}
+
+// [listOf · 2026-11-23]: el BFF entrega el sobre { statusCode, data } de NestJS (TransformInterceptor); a veces llega un array plano
+// `Array.isArray` (ES5): acepta ambos y descarta lo demás → nunca `.filter is not a function` | [Principio]: Tolerant Reader + Fail Soft | Función pura
+export const listOf = <T,>(body: unknown): T[] => {
+  const data = (body as { data?: unknown } | null)?.data ?? body;
+  return Array.isArray(data) ? (data as T[]) : [];
+};
+
+// [useReadingTopics · 2026-11-22]: temas PROPIOS de Lectura agrupados por género (Cuento, Poema, Fauna…) con los títulos que ya existen en la BD (GET /api/reading/texts)
+// [Por qué]: el temario de Recursos (gramática/vocabulario) no sirve para elegir de qué trata un cuento o un poema | el género elegido va primero
+// [Patrón]: Custom Hook (React) + Read Model | [Principio]: SSOT (BD + etiquetas de lib/reading) + Fail Soft (sin red → solo el temario común) | `AbortController` (Web API): cancela al cambiar de idioma
+export function useReadingTopics(language: string, genre: string, enabled: boolean): TopicGroup[] {
+  const [texts, setTexts] = useState<{ key: string; list: ReadonlyArray<{ title: string; genre?: string }> }>({ key: "", list: [] });
+  const key = enabled && language ? language : "";
+  useEffect(() => {
+    if (!key) return;
+    const controller = new AbortController();
+    fetch(`/api/reading/texts?${new URLSearchParams({ language: key, mine: "true" })}`, { signal: controller.signal })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((b) => setTexts({ key, list: listOf<{ title: string; genre?: string }>(b) })) // [Fix 2026-11-23]: antes `list.filter is not a function`
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [key]);
+  if (texts.key !== key) return [];
+  // `Object.entries` + `sort`: el género elegido primero; cada grupo con sus títulos sin repetir | [Paradigma]: Funcional
+  return (Object.keys(READING_GENRE_LABEL) as ReadingGenre[])
+    .sort((a, b) => Number(b === genre) - Number(a === genre))
+    .map((g) => ({ label: `Lectura · ${READING_GENRE_LABEL[g]}`, topics: [...new Set(texts.list.filter((t) => t.genre === g).map((t) => t.title))] }))
+    .filter((g) => g.topics.length);
 }
 
 // [ACTIVITY_TOPIC_SOURCE · 2026-10-27]: qué temario usa cada sección de Actividades (mismo catálogo que Recursos) | [Patrón]: Lookup Table

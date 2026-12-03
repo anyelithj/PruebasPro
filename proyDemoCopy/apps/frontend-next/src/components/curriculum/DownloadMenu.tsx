@@ -11,12 +11,17 @@ const FORMATS = [
 ] as const;
 
 // `filters`: los mismos filtros que la página (topic, language, level, kind, status) | valores vacíos se omiten
-export function DownloadMenu({ filters, label = "Descargar" }: { filters: Record<string, string | undefined>; label?: string }) {
+// [iconOnly · 2026-11-24 · pedido del usuario «el botón descargar que tenga solo el icono»]: cabeceras de Gestión → botón cuadrado con nombre accesible + globo CSS «tip» (globals.css)
+export function DownloadMenu({ filters, label = "Descargar", iconOnly = false }: { filters: Record<string, string | undefined>; label?: string; iconOnly?: boolean }) {
   const base = Object.entries(filters).filter((e): e is [string, string] => Boolean(e[1])); // Type guard (TS): solo pares con valor
   const hrefFor = (format: string) => `/api/curriculum/export?${new URLSearchParams([...base, ["format", format]])}`;
   return (
     <details className="relative">
-      <summary className="btn btn-outline btn-sm cursor-pointer list-none"><Download aria-hidden className="inline size-4 align-[-0.125em]" /> {label}</summary>
+      {iconOnly ? (
+        <summary className="tip btn btn-outline btn-sm size-8 cursor-pointer list-none px-0!" data-tip={label} aria-label={label}><Download aria-hidden className="size-4" /></summary>
+      ) : (
+        <summary className="btn btn-outline btn-sm cursor-pointer list-none"><Download aria-hidden className="inline size-4 align-[-0.125em]" /> {label}</summary>
+      )}
       <ul className="absolute right-0 z-20 mt-1 w-44 rounded-xl border border-border bg-card p-1 shadow-lg">
         {FORMATS.map((f) => (
           <li key={f.format}>

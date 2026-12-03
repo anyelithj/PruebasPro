@@ -82,7 +82,7 @@ import { ScenarioCardComponent } from '../components/scenario-card.component';
           }
         }
         @case ('success') {
-          <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <ul class="grid auto-rows-fr gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
             @for (s of games.scenarios.data()!; track s.id) {
               <li>
                 <aula-scenario-card

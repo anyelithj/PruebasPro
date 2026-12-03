@@ -1,11 +1,7 @@
 import { createHash } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
-import {
-  Injectable,
-  Logger,
-  ServiceUnavailableException,
-} from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { AssistantClientService } from '../../../ai/assistant-client.service';
@@ -88,12 +84,17 @@ export class ReindexManualUseCase {
     const dir = manualDir();
     const parsed: ParsedArticle[] = [];
     let faqsSeeded = 0;
+    const missing: HelpLocale[] = []; // Idiomas sin carpeta → se omiten (fail-soft) y se conservan sus artículos ya publicados
     for (const locale of HELP_LOCALES) {
-      const files = await readdir(join(dir, locale)).catch(() => {
-        throw new ServiceUnavailableException(
+      // [Fail-soft · 2026-11-22]: antes una carpeta ausente lanzaba 503 y bloqueaba también el reindexado de la FAQ | [Principio]: Graceful Degradation
+      const files = await readdir(join(dir, locale)).catch(() => null);
+      if (!files) {
+        this.logger.warn(
           `No se encontró el manual en ${join(dir, locale)} (define HELP_MANUAL_DIR)`,
         );
-      });
+        missing.push(locale);
+        continue;
+      }
       for (const file of files.sort()) {
         const slug = FILE.exec(file)?.[1];
         if (slug)
@@ -122,7 +123,9 @@ export class ReindexManualUseCase {
       ),
     );
     const keep = new Set(parsed.map(key));
-    const gone = existing.filter((a) => !keep.has(key(a)));
+    const gone = existing.filter(
+      (a) => !keep.has(key(a)) && !missing.includes(a.locale),
+    ); // Solo se borran artículos de idiomas cuya carpeta sí se leyó
     if (gone.length) await this.articles.remove(gone);
 
     // [Índices]: el manual completo (FastAPI lo divide por `## `) y la FAQ (incluye la recién sembrada) · fail-soft igual que la FAQ
@@ -152,6 +155,7 @@ export class ReindexManualUseCase {
       faqsSeeded,
       sections,
       faqIndexed,
+      missingLocales: missing, // La UI puede avisar «falta docs/manual-usuario/<idioma>»
     };
   }
 

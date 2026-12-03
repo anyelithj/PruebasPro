@@ -1,3 +1,5 @@
+import { KnownDevice } from './domain/entities/known-device.entity';
+import { NewDeviceListener } from './application/listeners/new-device.listener';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
@@ -90,6 +92,7 @@ const mailServiceProvider = {
       PasswordResetToken,
       MagicLinkToken, // [Sprint 7.18]: acceso sin contraseña
       LoginOtp, // [2026-11-16]: códigos OTP del segundo factor (2FA)
+      KnownDevice, // [2026-11-26]: dispositivos conocidos → aviso «dispositivo nuevo»
     ]),
     // [Passport bootstrap]: requerido por strategies | [Patrón]: Strategy
     PassportModule.register({ defaultStrategy: 'jwt' }),
@@ -101,6 +104,7 @@ const mailServiceProvider = {
   ],
   controllers: [AuthController, MagicLinkController],
   providers: [
+    NewDeviceListener, // [2026-11-26]: login desde un dispositivo nuevo → aviso de seguridad
     // [Strategies passport]: registran 'jwt' y 'local'
     JwtStrategy,
     LocalStrategy,

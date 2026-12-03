@@ -32,6 +32,8 @@ import {
   type LinePatch,
   type LineTiming,
   type SongBlocker,
+  SONG_GENRES,
+  type SongGenre,
 } from '../../domain/models/music';
 import { LyricsImportService } from '../../infrastructure/lyrics-import.service';
 import { AudioUploaderComponent } from '../components/audio-uploader.component';
@@ -135,11 +137,22 @@ export function manualLines(lyrics: string, ipas: string, translations: string, 
                     (input)="artist.set($any($event.target).value)"
                   />
                 </label>
+                <!-- [Género · 2026-11-26 · pedido del usuario «filtrar canciones por género»]: <select> nativo etiquetado con la lista cerrada SONG_GENRES -->
+                <label class="text-xs font-semibold text-muted-foreground">
+                  {{ wz.genre }}
+                  <select class="control mt-1 w-full" [value]="genre()" (change)="genre.set($any($event.target).value)">
+                    <option value="">{{ wz.genreNone }}</option>
+                    @for (g of genres; track g) {
+                      <option [value]="g" [selected]="g === genre()">{{ i18n.t().music.genres[g] }}</option>
+                    }
+                  </select>
+                </label>
                 <!-- [2026-11-04]: idioma y nivel ya elegidos en Gestión (?idioma=&nivel=) → se muestran fijos, no se vuelven a pedir -->
                 @if (preset()) {
                   <p class="text-xs font-semibold text-muted-foreground sm:col-span-2">
                     {{ tx.language }}: <span class="badge bg-tone-brand-soft text-tone-brand">{{ i18n.languageName(language()) }}</span>
-                    · {{ tx.level }}: <span class="badge bg-tone-brand-soft text-tone-brand">{{ level() || wz.levelPending }}</span>
+                    <!-- [2026-11-27]: sin «Nivel» al crear: se calcula de la letra (wz.levelAuto) y se cambia al editar -->
+                    · {{ wz.levelAuto }}
                   </p>
                 } @else {
                   <!-- [selected] por opción (no [value] en el <select>): las <option> del @for se crean después y el navegador elegía la primera -->
@@ -178,6 +191,16 @@ export function manualLines(lyrics: string, ipas: string, translations: string, 
                   {{ wz.artist }}
                   <input class="control mt-1 w-full" maxlength="160" [value]="artist()" (input)="artist.set($any($event.target).value)" />
                 </label>
+                <!-- [Género · 2026-11-26 · pedido del usuario «filtrar canciones por género»]: <select> nativo etiquetado con la lista cerrada SONG_GENRES -->
+                <label class="text-xs font-semibold text-muted-foreground">
+                  {{ wz.genre }}
+                  <select class="control mt-1 w-full" [value]="genre()" (change)="genre.set($any($event.target).value)">
+                    <option value="">{{ wz.genreNone }}</option>
+                    @for (g of genres; track g) {
+                      <option [value]="g" [selected]="g === genre()">{{ i18n.t().music.genres[g] }}</option>
+                    }
+                  </select>
+                </label>
                 <label class="text-xs font-semibold text-muted-foreground">
                   IPA del título
                   <input class="control mt-1 w-full font-mono" lang="und-fonipa" maxlength="300" placeholder="Se calcula solo si lo dejas vacío" [value]="titleIpa()" (input)="titleIpa.set($any($event.target).value)" />
@@ -205,9 +228,10 @@ export function manualLines(lyrics: string, ipas: string, translations: string, 
               </div>
               <aula-license-declaration [(value)]="license" [labels]="i18n.t().media.license" />
               <div class="flex flex-wrap justify-end gap-2">
+                <!-- [2026-11-27 · pedido del usuario]: mismo orden que «Audio y letra» (la acción principal a la derecha) → «Siguiente» antes y «Guardar» al final, solo texto -->
                 <button type="button" class="btn btn-ghost" (click)="cancel()">{{ wz.cancel }}</button>
-                <button type="button" class="btn btn-primary" [disabled]="!canCreate() || music.busy()" (click)="saveDetails()">Guardar</button>
                 <button type="button" class="btn btn-outline" (click)="step.set(1)">{{ wz.next }}</button>
+                <button type="button" class="btn btn-primary" [disabled]="!canCreate() || music.busy()" (click)="saveDetails()">{{ wz.finish }}</button>
               </div>
             }
           </section>
@@ -349,6 +373,8 @@ export default class SongUploadPage {
   protected readonly step = signal(0);
   protected readonly title = signal('');
   protected readonly artist = signal('');
+  protected readonly genre = signal<SongGenre | ''>(''); // [2026-11-26]: '' = sin género
+  protected readonly genres = SONG_GENRES;
   protected readonly titleIpa = signal(''); // [2026-11-10]: glosa del título editable
   protected readonly titleTranslation = signal('');
   protected readonly language = signal<string>('en');
@@ -422,6 +448,7 @@ export default class SongUploadPage {
       untracked(() => {
         this.title.set(s.title);
         this.artist.set(s.artist);
+        this.genre.set(s.genre ?? '');
         this.level.set(s.level);
         this.license.set({ ...s.license } as LicenseValue);
         this.titleIpa.set(s.titleIpa);
@@ -443,6 +470,7 @@ export default class SongUploadPage {
     if (!(await this.music.updateSong(this.id()!, {
       title: this.title().trim(),
       artist: this.artist().trim(),
+      genre: this.genre() || undefined,
       level: this.level() || undefined, // Sin elegir → se conserva el actual (o se estima de la letra)
       license: this.license(),
       titleIpa: this.titleIpa().trim(),
@@ -456,6 +484,7 @@ export default class SongUploadPage {
     const song = await this.music.createSong({
       title: this.title().trim(),
       artist: this.artist().trim() || undefined,
+      genre: this.genre() || undefined,
       language: this.language(),
       level: this.level() || undefined, // [RF-148]: sin nivel → NestJS lo estima al cargar la letra
       license: this.license(),

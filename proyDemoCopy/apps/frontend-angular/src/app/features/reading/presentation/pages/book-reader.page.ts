@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, DestroyRef, effect, inject, input, signal, untracked } from '@angular/core';
+import { IpaTextElement } from '@features/vocabulary/presentation/components/ipa-text.element'; // [2026-11-24]: IPA de cada entrada del índice
 import { ReturnLinkComponent } from '@core/layout/return-to'; // [2026-11-16]: mismo «Volver a …» (enlace) que /lectura/:id
 import { SpeechSynthesisService } from '@core/audio/speech-synthesis.service';
 import { I18nService } from '@core/i18n/i18n.service';
@@ -26,6 +27,9 @@ const TOC_TITLE = /^(table of )?contents?$|^[ií]ndice$|^contenido$|^table des m
 // [HEADING_ALL · 2026-11-16]: lo mismo, global → cuenta cuántos títulos trae un párrafo de índice («Letter 1 Letter 2 … Chapter 24» en una línea)
 // `(?<!\p{L})` / `(?!\p{L})` (lookbehind/lookahead Unicode): límites de palabra que también valen para el cirílico (`\b` solo entiende ASCII)
 const HEADING_ALL = /(?<!\p{L})(letter|chapter|book|part|volume|act|scene|cap[ií]tulo|carta|parte|libro|chapitre|lettre|kapitel|brief|teil|capitolo|lettera|глава|письмо|часть)\s+([0-9]+|[ivxlcdm]+)(?![\p{L}\d])\.?/giu;
+// [ROMAN_ENTRY · 2026-11-24]: índice de Gutenberg numerado con romanos («I. A Scandal in Bohemia II. The Red-Headed League …») → cada «N. Título» por separado
+// `(?<![\p{L}])` (lookbehind Unicode): el número empieza palabra · `(?=…)` (lookahead): el título llega hasta el siguiente numeral o el final
+const ROMAN_ENTRY = /(?<![\p{L}])([IVXLC]+)\.\s+(.+?)(?=\s+[IVXLC]+\.\s|$)/gu;
 const HEADING = /^(letter|chapter|book|part|volume|act|scene|cap[ií]tulo|carta|parte|libro|chapitre|lettre|kapitel|brief|teil|capitolo|lettera|глава|письмо|часть)\s+([0-9]+|[ivxlcdm]+|[a-z]+)\.?$/iu;
 
 interface ParagraphView {
@@ -35,7 +39,7 @@ interface ParagraphView {
 
 @Component({
   selector: 'aula-book-reader-page',
-  imports: [ReturnLinkComponent, CardPageTemplate, SpinnerComponent, IconComponent, WordLookupComponent],
+  imports: [ReturnLinkComponent, CardPageTemplate, SpinnerComponent, IconComponent, WordLookupComponent, IpaTextElement],
   providers: [ReadAloudPlayer], // Un reproductor por pantalla
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -73,6 +77,35 @@ interface ParagraphView {
              Todos son <button>/<select> nativos → teclado y lector de pantalla | aria-pressed en los interruptores -->
         <div role="toolbar" [attr.aria-label]="tx.toolbar" class="sticky top-0 z-10 mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-border bg-card/95 p-2 shadow-sm backdrop-blur">
           <h2 class="title-card w-full">{{ tx.readAloud }}</h2>
+          <!-- [2026-11-18 · Menú índice]: botón hamburguesa con <details>/<summary> (HTML nativo: abre/cierra con teclado y anuncia expandido/contraído
+               sin JS) → lista de capítulos y cartas; el actual en negrita con aria-current; elegir uno cierra el menú (toc.open = false) y abre ese capítulo -->
+          @if (entries().length > 1) {
+            <details #toc class="relative">
+              <!-- [2026-11-18]: solo el icono ☰ (sin «Contenido»); el nombre accesible va en aria-label y el texto al pasar el ratón en el globo «tip» -->
+              <summary class="tip btn btn-outline btn-sm size-8 cursor-pointer list-none p-0 [&::-webkit-details-marker]:hidden" [attr.aria-label]="tx.openIndex" [attr.data-tip]="tx.openIndex">
+                <aula-icon name="menu" />
+              </summary>
+              <nav class="absolute left-0 top-full z-20 mt-1 max-h-[60vh] w-72 max-w-[80vw] overflow-y-auto rounded-xl border border-border bg-card p-2 shadow-lg" [attr.aria-label]="tx.openIndex">
+                <ol class="space-y-0.5">
+                  @for (e of entries(); track $index) {
+                    <li>
+                      <button
+                        type="button"
+                        class="w-full rounded-lg px-3 py-1.5 text-left text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        [class.font-bold]="$index === active()"
+                        [class.bg-tone-brand-soft]="$index === active()"
+                        [attr.aria-current]="$index === active() ? 'true' : null"
+                        [attr.lang]="idx.language"
+                        (click)="toc.open = false; goTo(e)"
+                      >
+                        {{ e.title }}
+                      </button>
+                    </li>
+                  }
+                </ol>
+              </nav>
+            </details>
+          }
           <button type="button" class="btn btn-ghost btn-sm" [attr.aria-label]="tx.prev" [title]="tx.prev" (click)="step(-1)" [disabled]="player.sentence() <= 0">‹</button>
           <button type="button" class="btn btn-primary btn-sm min-w-28" (click)="player.toggle()" [attr.aria-pressed]="player.state() === 'playing'">
             <aula-icon [name]="player.state() === 'playing' ? 'pause' : 'play'" /> {{ player.state() === 'playing' ? tx.pause : tx.play }}
@@ -105,10 +138,11 @@ interface ParagraphView {
           <button type="button" class="btn btn-sm" [class]="showIpa() ? 'btn-primary' : 'btn-outline'" [attr.aria-pressed]="showIpa()" (click)="showIpa.set(!showIpa())">{{ tx.ipa }}</button>
         </div>
 
+        <!-- [2026-11-18]: la barra ocupa todo el ancho libre (flex-1, mínimo 16rem) en vez de 10rem fijos -->
         <div class="mb-3 flex flex-wrap items-center gap-3 type-meta">
-          <label class="flex items-center gap-2">
-            {{ tx.progress }}
-            <progress class="w-40" max="100" [value]="progress()"></progress>
+          <label class="flex min-w-64 flex-1 items-center gap-2">
+            <span class="shrink-0">{{ tx.progress }}</span>
+            <progress class="h-2 min-w-0 flex-1" max="100" [value]="progress()"></progress>
             <span>{{ progress() }} %</span>
           </label>
           <span aria-live="polite">
@@ -144,17 +178,30 @@ interface ParagraphView {
         </p>
         <div [class]="twoColumns() ? 'grid gap-4 lg:grid-cols-2 lg:gap-6' : 'grid gap-4'">
           <section class="min-w-0" [attr.aria-label]="tx.original">
+            <!-- [2026-11-18 · Cabeceras alineadas]: misma cabecera de alto fijo (h-8) que la traducción → ambas cajas empiezan a la misma altura · título pequeño, en negrita y a la izquierda [2026-11-18 · ajuste] -->
+            @if (twoColumns()) {
+              <div class="relative mb-2 flex h-8 items-center">
+                <h2 class="text-sm font-bold">{{ tx.originalColumn }}</h2>
+              </div>
+            }
             <div data-reading-scroll [class]="twoColumns() ? scrollBox : ''">
               <div class="space-y-4">
                 @for (p of paragraphs(); track p.index) {
                   @let toc = tocOf(p);
                   @if (toc) {
                     <!-- [2026-11-16 · Índice dentro del capítulo]: párrafo con ≥3 títulos → lista de ítems; cada uno abre su capítulo -->
-                    <nav [attr.aria-label]="tx.contents">
+                    <!-- [2026-11-24]: «Contents» en negrita y a la izquierda + una entrada por línea (alineada a la izquierda) con su IPA debajo -->
+                    <nav [attr.aria-label]="tx.contents" class="text-left">
+                      <h3 class="mb-2 text-lg font-bold" [attr.lang]="idx.language">{{ tocTitle(p) || tx.contents }}</h3>
                       <ol class="space-y-1">
                         @for (t of toc; track $index) {
                           <li>
-                            <button type="button" class="w-full rounded-lg px-3 py-1.5 text-left font-semibold hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" [attr.lang]="idx.language" (click)="openHeading(t)">{{ t }}</button>
+                            <button type="button" class="w-full rounded-lg px-3 py-1.5 text-left hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" [attr.lang]="idx.language" (click)="openHeading(t)">
+                              <span class="block font-semibold">{{ t }}</span>
+                              @if (showIpa()) {
+                                <aula-ipa-text-element class="block font-mono text-sm" [text]="t" [language]="idx.language" ipaOnly="true" withTranslation="false" />
+                              }
+                            </button>
                           </li>
                         }
                       </ol>
@@ -217,9 +264,9 @@ interface ParagraphView {
           </section>
           @if (twoColumns()) {
             <section class="min-w-0" [attr.aria-label]="tx.translation">
-              <div class="mb-2 flex items-center justify-between gap-2">
-                <h2 class="title-overline text-muted-foreground">{{ tx.translation }}</h2>
-                <button type="button" class="btn btn-ghost btn-sm size-8 p-0" [attr.aria-label]="tx.hideTranslation" [title]="tx.hideTranslation" (click)="showTranslation.set(false)"><aula-icon name="x" /></button>
+              <div class="relative mb-2 flex h-8 items-center">
+                <h2 class="text-sm font-bold">{{ tx.translationColumn }}</h2>
+                <button type="button" class="btn btn-ghost btn-sm absolute right-0 size-8 p-0" [attr.aria-label]="tx.hideTranslation" [title]="tx.hideTranslation" (click)="showTranslation.set(false)"><aula-icon name="x" /></button>
               </div>
               <div data-reading-scroll lang="es" [class]="scrollBox + ' space-y-4 bg-muted/30'">
                 @for (p of paragraphs(); track p.index) {
@@ -232,7 +279,7 @@ interface ParagraphView {
                       [attr.aria-current]="activeParagraph() === p.index ? 'true' : null"
                       [class]="
                         'block w-full rounded px-1 text-left leading-relaxed transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring ' +
-                        (isHeading(p) ? 'text-center font-bold ' : '') +
+                        (isHeading(p) ? 'text-center font-bold ' : 'text-lg ') +
                         (activeParagraph() === p.index ? 'bg-tone-brand-soft ring-1 ring-tone-brand-line text-foreground' : 'text-muted-foreground')
                       "
                       (click)="seekParagraph(p)"
@@ -333,16 +380,26 @@ export default class BookReaderPage {
   // [tocOf · 2026-11-16]: párrafo que es SOLO una lista de títulos (≥3 «Letter N/Chapter N…», sin más texto que «Contents») → sus entradas; si no, null
   protected tocOf(p: ParagraphView): string[] | null {
     const text = p.lines.map((l) => l.line.text).join(' ');
+    // [2026-11-24]: «Contents I. … II. …» (romanos) → entradas «I. A Scandal in Bohemia» (antes salía como un bloque de texto con la IPA mezclada)
+    const body = text.replace(/^\s*(table of )?contents?\s*[:.]?\s*/iu, '');
+    const roman = [...body.matchAll(ROMAN_ENTRY)].map((m) => `${m[1]}. ${m[2].trim()}`);
+    if (roman.length >= 3 && roman.join(' ').length >= body.trim().length * 0.9) return roman;
     const found = text.match(HEADING_ALL) ?? [];
     if (found.length < 3) return null;
     const rest = text.replace(HEADING_ALL, '').replace(/contents?|[ií]ndice|contenido|table des mati[eè]res|sommaire|inhalt|sommario|содержание|оглавление/giu, '');
     return rest.replace(/[^\p{L}]/gu, '').length <= 20 ? found.map((t) => t.replace(/\.$/, '').trim()) : null;
   }
 
+  // [tocTitle · 2026-11-24]: palabra del propio libro al inicio del índice («Contents», «Índice»…) → se muestra tal cual; '' si no la trae
+  protected tocTitle(p: ParagraphView): string {
+    return /^\s*((table of )?contents?|[ií]ndice|contenido|sommaire|inhalt|sommario|содержание|оглавление)/iu.exec(p.lines[0]?.line.text ?? '')?.[1] ?? '';
+  }
+
   // [openHeading]: entrada del índice → capítulo con el mismo título (sin mayúsculas ni punto final)
   protected async openHeading(title: string): Promise<void> {
     const norm = (t: string) => t.toLowerCase().replace(/[.\s]+$/, '').replace(/\s+/g, ' ');
-    const c = this.books.index()?.chapters.find((x) => norm(x.title) === norm(title));
+    const bare = (t: string) => norm(t).replace(/^[ivxlc]+\.\s+/, ''); // [2026-11-24]: «ix. the adventure…» = «the adventure…»
+    const c = this.books.index()?.chapters.find((x) => norm(x.title) === norm(title) || bare(x.title) === bare(title));
     if (c) return void this.changeChapter(c.index);
     // [2026-11-16]: «Letter 1…4» de Frankenstein NO son capítulos (van dentro de «Inicio») → se salta a ese título en el capítulo actual
     // Puede estar en una página aún no cargada → se cargan páginas (máx. 10) hasta encontrarlo

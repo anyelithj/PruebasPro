@@ -17,5 +17,6 @@ export interface PolyglotDraftPort {
     kind: ConceptKind;
     count: number;
     exclude: string[]; // Glosas que el tema ya tiene (no repetir)
+    languages?: readonly string[]; // [2026-11-28]: idiomas elegidos → la gramática solo se completa en esos (omitido = los siete)
   }): Promise<{ concepts: DraftConcept[]; model: string }>;
 }

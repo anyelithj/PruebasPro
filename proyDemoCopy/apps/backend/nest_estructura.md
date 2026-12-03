@@ -82,6 +82,20 @@ apps/backend/                                                           # MVC: V
 │   │   │   ├── 1791995100000-ReadingKind.ts                            # reading_texts.kind ('reading' | 'dictation') — las lecturas existentes quedan como 'reading'
 │   │   │   ├── 1791995200000-PolyglotTermGrammar.ts                    # polyglot_terms.grammar (plural, género, contable, clasificador + pinyin)
 │   │   │   └── 1791995300000-BooksWikisource.ts                        # books.source ('gutenberg' | 'wikisource') + books.image_url (portada o imagen de Wikidata)
+│   │   │   └── 1791995400000-NotificationPreferences.ts               # [2026-11-22] notifications.category (+ relleno) e índice · tabla notification_preferences
+│   │   │   └── 1791995500000-SongLineWordTiming.ts                     # [2026-11-22] song_lines.word_timing (karaoke palabra a palabra, fracciones 0–1 de la línea)
+│   │   │   ├── 1791995600000-AssessmentWriting.ts                      # [2026-11-22] scale_anchors · rubric_descriptors · assessment_tasks · skill_scores + siembra (anclas EAD y rúbrica MCER de Writing)
+│   │   │   ├── 1791995700000-AssessmentSpeaking.ts                     # [2026-11-22 · Fase 3] fluency_bands · rúbrica oral (pronunciación = docente) · métricas
+│   │   │   └── 1791995800000-BooksGenre.ts                             # [2026-11-23] books.genre → respaldo del filtro por género si Gutendex/Wikisource no responden
+│   │   │   ── 1791995900000-AnnouncementDrafts.ts                     # [2026-11-24] announcement_drafts → «Crear notificación» guarda un borrador; Gestión lo aprueba y publica
+│   │   │   ── 1791996000000-UserAvatarConfig.ts                       # [2026-11-25] users.avatar_config (jsonb) → avatar del perfil en la BD (antes localStorage)
+│   │   │   ── 1791996100000-UserProfilePhoto.ts                       # [2026-11-26] users.profile_photo (text, data URL) → foto del perfil = iniciales · avatar · foto (no sale en ranking ni verificación pública)
+│   │   │   ── 1791996200000-LevelSittings.ts                          # [2026-11-26 · RF-154/155/159] assessment_tasks.passage/questions/time_minutes · level_sittings · certificates.sitting_id + skills
+│   │   │   ── 1791996300000-SongGenre.ts                             # [2026-11-26] songs.genre (lista cerrada SONG_GENRES) → filtro de canciones por género
+│   │   │   ── 1791996400000-NotificationRules.ts                     # [2026-11-26] notification_rules (activo, correo, plantillas por evento) + notifications.event
+│   │   │   ── 1791996500000-KnownDevices.ts                          # [2026-11-26] known_devices (navegador + SO por usuario) → aviso «dispositivo nuevo»
+│   │   │   ── 1791996600000-CertificateHours.ts                      # [2026-11-26] certificates.hours (horas lectivas acreditadas) + relleno de los de curso
+│   │   │   ── 1791996700000-QuestionSkillTypes.ts                    # [2026-11-27] questions_type_enum + fill_blank · listening · dictation · speaking + questions.audio_text
 │   │   └── data-source.ts                                              # DataSource para la CLI de migraciones
 │   ├── modules/                                                        # Bounded Contexts (DDD)
 │   │   ├── ai/                                                         # Contexto del módulo «AI (Puerta de IA)»
@@ -99,7 +113,7 @@ apps/backend/                                                           # MVC: V
 │   │   │   ├── assistant.controller.ts                                 # proxy NestJS → tutor RAG de FastAPI
 │   │   │   ├── ollama.client.ts                                        # OllamaClient: único cliente HTTP de Ollama (generate, show, ps), métricas y traducción de errores; lo reutilizan Quiz, Curriculum, Practice, Polyglot y Grammar
 │   │   │   ├── own-llm-response.dto.ts                                 # [CREAR, LISTAR] [Sprint 11.2] DTO de salida (@ApiProperty): errores marcados, corrección, explicación y alcance del LLM propio; esquema de respuesta en Swagger
-│   │   │   ├── own-llm.controller.ts                                   # [CREAR, LISTAR] POST /ai/own-llm/writing-corrections + GET /ai/own-llm/scope (DTO class-validator; proxy a FastAPI)
+│   │   │   ├── own-llm.controller.ts                                   # [CREAR, LISTAR] POST /ai/own-llm/writing-corrections + GET /ai/own-llm/scope + [2026-11-25] POST /ai/own-llm/level (nivel MCER automático del Corrector y del Tutor; FastAPI level-classifier `quick`) (DTO class-validator; proxy a FastAPI)
 │   │   │   └── own-llm-client.service.ts                               # OwnLlmClient: único cliente hacia FastAPI POST /own-llm/correct y GET /own-llm/scope con JWT propagado; el LLM propio (RF-144) vive completo en FastAPI
 │   │   ├── audio/                                                      # Contexto: Audio de pronunciación con caché (RF-55)
 │   │   │   ├── application/
@@ -151,6 +165,7 @@ apps/backend/                                                           # MVC: V
 │   │   │   │       ├── two-factor.use-cases.ts                         # canje del código OTP y activación del segundo factor
 │   │   │   │       ├── verify-email.use-case.ts                        # [EDITAR] UC: validar token de verificación
 │   │   │   │       └── verify-magic-link.use-case.ts                   # [EDITAR] verify magic link (Command, SRP)
+│   │   │   │   ── listeners/new-device.listener.ts                    # [CREAR] [2026-11-26] login → registra el dispositivo; si es nuevo (y no el primero) → aviso account.new_device · deviceOf() pura (+ spec)
 │   │   │   ├── domain/                                                 # Capa Dominio — sin dependencias externas (DIP)
 │   │   │   │   ├── entities/                                           # Entidades de dominio
 │   │   │   │   │   ├── email-verification-token.entity.ts              # Tabla TypeORM / entidad de dominio (email verification token)
@@ -158,6 +173,7 @@ apps/backend/                                                           # MVC: V
 │   │   │   │   │   ├── magic-link-token.entity.ts                      # Tabla TypeORM / entidad de dominio (magic_link_token)
 │   │   │   │   │   ├── password-reset-token.entity.ts                  # Tabla TypeORM / entidad de dominio (password reset token)
 │   │   │   │   │   └── session.entity.ts                               # Entidad: sesión activa por dispositivo
+│   │   │   │   │   ── known-device.entity.ts                          # [2026-11-26] dispositivos conocidos (huella navegador|SO, etiqueta, última IP)
 │   │   │   │   ├── events/                                             # Eventos de dominio
 │   │   │   │   │   ├── user-logged-in.event.ts                         # Evento dominio: login exitoso
 │   │   │   │   │   └── user-registered.event.ts                        # Evento dominio: nuevo usuario creado
@@ -228,6 +244,7 @@ apps/backend/                                                           # MVC: V
 │   │   │   │   ├── entities/                                           # Entidades de dominio
 │   │   │   │   │   ├── certificate-template.entity.ts                  # fila única (id = 1) con los textos del PDF que configura el ADMIN | misma tabla que la migración ExamAttemptsTemplate
 │   │   │   │   │   └── certificate.entity.ts                           # Tabla TypeORM / entidad de dominio (certificate; guarda el hash SHA-256 del PDF y el hash de la transacción de anclaje)
+│   │   │   │   ├── pdf-permissions.ts                                  # [2026-11-24] PDF_PERMISSIONS (SSOT: imprimir/copiar sí · modificar no) + hasEncryptDictionary (¿el diploma guardado los lleva?) · spec al lado
 │   │   │   │   └── interfaces/
 │   │   │   │       └── document-renderer.interface.ts                  # Interfaz de dominio (CertificateRendererPort); la implementa CertificatePdfRenderer (infrastructure/pdf/)
 │   │   │   ├── infrastructure/
@@ -315,7 +332,8 @@ apps/backend/                                                           # MVC: V
 │   │   │   │   │   ├── curriculum-item-response.dto.ts                 # [LISTAR, VER DETALLE] [Sprint 11.2] DTO de salida (@ApiProperty): recurso del currículo con estado de revisión y procedencia; esquema de respuesta en Swagger
 │   │   │   │   │   └── curriculum-item.dto.ts                          # Contrato de entrada/salida (class-validator)
 │   │   │   │   ├── queries/
-│   │   │   │   │   ├── ai-draft.queries.ts                             # ai draft
+│   │   │   │   │   ├── ai-draft.queries.ts                             # ai draft · [2026-11-25] grammarShape(tablas): N tablas = 3N ejemplos (afirmativa · negativa · pregunta) · [2026-11-25] content-v7 + completeGrammar/grammarGaps (completa ¿qué es?, lectura, estructuras y tablas de 7 filas)
+│   │   │   │   │   ├── grammar-shape.spec.ts                           # [2026-11-25] spec de grammarShape
 │   │   │   │   │   ├── catalog.queries.ts                              # catalog
 │   │   │   │   │   ├── certification-practice.query.ts                 # [CREAR] ítems ORIGINALES de preparación (no se guardan) con instrucción de originalidad
 │   │   │   │   │   ├── export-curriculum.query.ts                      # descarga TODO el contenido filtrado (p. ej. un tema) en PDF, Word, Excel o CSV — antes solo había una plantilla CSV vací…
@@ -652,16 +670,27 @@ apps/backend/                                                           # MVC: V
 │   │   │   │   ├── listeners/                                          # Listeners de eventos de dominio
 │   │   │   │   │   ├── curriculum-reviewed.listener.ts                 # Reacciona al evento de dominio (curriculum reviewed)
 │   │   │   │   │   └── notification-created.listener.ts                # Reacciona al evento de dominio (notification created)
+│   │   │   │   │   ── automatic-events.listener.ts                    # [CREAR] [2026-11-26] examen publicado/aprobado · curso completado · nota validada · certificado de nivel → PublishNotification(event)
 │   │   │   │   └── use-cases/                                          # Casos de uso
 │   │   │   │       ├── broadcast-event.use-case.ts                     # [CREAR] UC: emitir payload a canal de usuario
 │   │   │   │       ├── enqueue-email.use-case.ts                       # [CREAR] enqueue email (Command, SRP)
-│   │   │   │       ├── my-notifications.use-case.ts                    # [LISTAR] my notifications (Command, SRP)
+│   │   │   │       ├── my-notifications.use-case.ts                    # [LISTAR, EDITAR, ELIMINAR] [RF-152] listar (filtro all|unread + páginas ≤50 + total), marcar leídas y DeleteNotificationsUseCase (una / «Borrar leídas») · CQRS ligero
 │   │   │   │       ├── publish-notification.use-case.ts                # [CREAR] publish notification (Command, SRP)
-│   │   │   │       └── retry-email.use-case.ts                         # [EDITAR] retry email (Command, SRP)
+│   │   │   │       ├── notification-rules.use-case.ts                  # [LISTAR, VER DETALLE, EDITAR, ELIMINAR] [2026-11-26] regla efectiva por evento (catálogo + BD) · enviados 30 d · restaurar
+│   │   │   │       ├── notification-preferences.use-case.ts            # [VER DETALLE, EDITAR] [2026-11-22] GET/PUT /notifications/preferences + allows() (canales y categorías)
+│   │   │   │       ├── retry-email.use-case.ts                         # [EDITAR] retry email (Command, SRP)
+│   │   │   │       ├── send-announcement.use-case.ts                   # [CREAR] [RF-152] aviso manual del ADMIN a usuario/rol/todos los activos (Command + Iterator + Strategy por destino) → PublishNotification · [2026-11-23] payload.announcementId
+│   │   │   │       └── manage-announcements.use-case.ts                # [LISTAR, VER DETALLE, EDITAR, ELIMINAR] [2026-11-23] Gestión → Avisos: avisos agrupados por announcementId (Read Model SQL) · PATCH/DELETE en todas las copias · solo ADMIN
+│   │   │   │       ── (manage-announcements) createDraft · publish             # [CREAR, EDITAR] [2026-11-24] borrador → publicar (fan-out con el mismo id) · POST /notifications/announcements y /:id/publish
 │   │   │   ├── domain/
 │   │   │   │   ├── entities/                                           # Entidades de dominio
 │   │   │   │   │   ├── email-outbox.entity.ts                          # Tabla TypeORM / entidad de dominio (email_outbox)
 │   │   │   │   │   └── notification.entity.ts                          # Tabla TypeORM / entidad de dominio (notification)
+│   │   │   │   │   └── notification-preference.entity.ts               # [2026-11-22] preferencias por usuario (in_app, email, categorías desactivadas)
+│   │   │   │   │   ── announcement-draft.entity.ts                    # [2026-11-24] notificación manual en borrador (título, mensaje, enlace, destino, correo)
+│   │   │   │   │   ── notification-rule.entity.ts                     # [2026-11-26] notification_rules: enabled, email, title, body, updated_by
+│   │   │   │   └── notification-category.ts                            # [2026-11-22] categoryOf(type, payload) · catálogo de categorías (SSOT) · ALWAYS_ON = account
+│   │   │   │   └── automatic-events.ts                                 # [2026-11-26] catálogo AUTOMATIC_EVENTS (SSOT: categoría, destinatario, plantilla, variables) + render() (+ spec)
 │   │   │   │   └── interfaces/                                         # Ports (DIP)
 │   │   │   │       └── notification.interface.ts                       # Port: emitir evento a canal de usuario
 │   │   │   ├── infrastructure/
@@ -674,7 +703,8 @@ apps/backend/                                                           # MVC: V
 │   │   │   ├── presentation/                                           # Capa Presentación — entrada HTTP
 │   │   │   │   ├── email-outbox.controller.ts                          # [LISTAR, EDITAR] Endpoints REST, guards de rol y validación de DTOs
 │   │   │   │   ├── notifications-stream.controller.ts                  # [LISTAR, EDITAR] Endpoint SSE autenticado (@Sse)
-│   │   │   │   ├── notifications.controller.ts                         # [LISTAR, EDITAR] Endpoints REST, guards de rol y validación de DTOs
+│   │   │   │   ├── notifications.controller.ts                         # [CREAR, LISTAR, EDITAR, ELIMINAR] [RF-152] GET /me?filter&page&limit · PATCH :id/read y me/read · DELETE :id y me/read · POST (solo ADMIN, SendAnnouncementDto con href interno)
+│   │   │   │   ├── notification-rules.controller.ts                    # [LISTAR, VER DETALLE, EDITAR, ELIMINAR] [2026-11-26] /notifications/rules (solo ADMIN): GET · GET :event · PATCH :event · DELETE :event (restaurar)
 │   │   │   │   └── sse.controller.ts                                   # [LISTAR, EDITAR] GET /events: SSE endpoint por usuario autenticado
 │   │   │   └── notifications.module.ts                                 # Composición DI del bounded context
 │   │   ├── payments/                                                   # Contexto del módulo «Payments (Pagos)»
@@ -715,6 +745,22 @@ apps/backend/                                                           # MVC: V
 │   │   │   │   ├── payments.controller.ts                              # [CREAR, LISTAR, VER DETALLE, EDITAR] Endpoints REST, guards de rol y validación de DTOs
 │   │   │   │   └── refunds.controller.ts                               # [CREAR, LISTAR, VER DETALLE] Endpoints REST, guards de rol y validación de DTOs
 │   │   │   └── payments.module.ts                                      # Composición DI del bounded context
+│   │   ├── assessment/                                                 # [2026-11-22] Evaluación por destrezas (fases 1–2): escala EAD + Writing con rúbrica del LLM propio + revisión docente
+│   │   │   ├── assessment.module.ts                                    # Módulo · DI (WRITING_RUBRIC → WritingRubricClient) · [2026-11-26] importa AudioModule (TTS de Listening)
+│   │   │   ├── domain/
+│   │   │   │   ├── ead-scale.ts                                        # toEad · bandOf · gradeOf · certifiedLevel (funciones puras)
+│   │   │   │   ├── level-sitting.ts                                    # [2026-11-26 · RF-154/155/159/161] convocatoria: orden de secciones, cronómetro, máx. 2 audios, corrección por clave, 3 cada 30 días, resultado y recomendaciones (puras)
+│   │   │   │   ├── level-sitting.spec.ts                               # [2026-11-26] Jest de las reglas de la convocatoria
+│   │   │   │   ├── events/level-certified.event.ts                     # [2026-11-26 · RF-159] assessment.level-certified → Certificates emite el certificado con el desglose
+│   │   │   │   ├── events/score-validated.event.ts                     # [2026-11-26] assessment.score-validated → aviso «Tu Writing/Speaking fue revisado»
+│   │   │   │   ├── writing-rubric.port.ts                              # Puerto de la rúbrica IA
+│   │   │   │   ├── speaking-rubric.port.ts                             # [Fase 3] Puerto de la rúbrica oral
+│   │   │   │   └── entities/assessment.entity.ts                       # ScaleAnchor · RubricDescriptor · AssessmentTask (+ passage, questions, timeMinutes) · SkillScore · [2026-11-26] LevelSitting
+│   │   │   ├── application/use-cases/assessment.use-cases.ts           # [CREAR, LISTAR, VER DETALLE, EDITAR, ELIMINAR] ScaleService · AssessmentTasksUseCase · SubmitWritingUseCase · ScoresUseCase
+│   │   │   ├── application/use-cases/level-sitting.use-case.ts         # [CREAR, LISTAR, VER DETALLE, EDITAR] [2026-11-26] LevelSittingUseCase: iniciar · abrir sección · entregar · audio · evaluar/certificar
+│   │   │   ├── infrastructure/ai/writing-rubric-client.adapter.ts      # FastAPI /grading/writing-rubric (fail-soft)
+│   │   │   ├── infrastructure/ai/speaking-rubric-client.adapter.ts     # [Fase 3] FastAPI /grading/speaking-rubric (multipart)
+│   │   │   └── presentation/assessment.controller.ts                   # /assessment/scale · tasks · writing · me · review · scores/:id · [2026-11-26] sittings (availability · me · :id · sections/:skill/open · sections/:skill/answers · listening/audio)
 │   │   ├── polyglot/                                                   # Contexto del módulo «Polyglot (Poliglota)»
 │   │   │   ├── application/
 │   │   │   │   ├── dtos/                                               # DTOs (class-validator)
@@ -745,6 +791,7 @@ apps/backend/                                                           # MVC: V
 │   │   │   │   └── language-order.ts                                   # orden de columnas: el pedido por el usuario o, por defecto, inglés, alemán, francés, portugués, ruso, chino y español al final
 │   │   │   ├── infrastructure/
 │   │   │   │   ├── ai/
+│   │   │   │   │   ├── polyglot-draft-client.spec.ts                   # [2026-11-27] realEmoji (no «:shirt:») + filtro de alfabeto por idioma
 │   │   │   │   │   └── polyglot-draft-client.adapter.ts                # PolyglotDraftClient (borrador con OllamaClient del módulo AI + IPA con FastAPI /language-tools/ipa)
 │   │   │   │   └── seeds/                                              # Datos semilla
 │   │   │   │       └── polyglot-topics.seed.ts                         # familia, animales, comida, viajes y cultura
@@ -801,6 +848,7 @@ apps/backend/                                                           # MVC: V
 │   │   │   │   │   └── update-profile.dto.ts                           # [EDITAR] Contrato de entrada/salida (class-validator)
 │   │   │   │   └── use-cases/                                          # Casos de uso
 │   │   │   │       ├── get-full-profile.use-case.ts                    # [VER DETALLE] get full profile (Command, SRP)
+│   │   │   │       ├── get-my-progress.query.ts                        # [VER DETALLE] [2026-11-26 · diseño 36] GET /profile/me/progress: asimilación, ritmo oral, léxico, destrezas EAD, matriz A1–C2, insignias (Read Model SQL + spec)
 │   │   │   │       ├── get-public-profile.use-case.ts                  # [VER DETALLE] get public profile (Command, SRP)
 │   │   │   │       └── update-profile.use-case.ts                      # [EDITAR] update profile (Command, SRP)
 │   │   │   ├── domain/
@@ -842,6 +890,7 @@ apps/backend/                                                           # MVC: V
 │   │   │   │   │   └── quiz.entity.ts                                  # Entidad: título, categoría, dificultad, owner
 │   │   │   │   ├── events/                                             # Eventos de dominio
 │   │   │   │   │   ├── exam-passed.event.ts                            # examen final o de nivel aprobado → Certificates emite el certificado solo
+│   │   │   │   │   ├── quiz-published.event.ts                         # [2026-11-26] quiz.published → aviso «Nuevo examen» (final: inscritos · nivel/práctica: estudiantes activos)
 │   │   │   │   │   ├── quiz-completed.event.ts                         # Trigger → score + notificaciones + IA
 │   │   │   │   │   ├── quiz-created.event.ts                           # quiz created
 │   │   │   │   │   └── quiz-started.event.ts                           # quiz started
@@ -853,7 +902,9 @@ apps/backend/                                                           # MVC: V
 │   │   │   │   │   ├── category.vo.ts                                  # VO: categoría (competencia lingüística) validada
 │   │   │   │   │   ├── difficulty.vo.ts                                # VO: 'easy' | 'medium' | 'hard'
 │   │   │   │   │   └── language.vo.ts                                  # Idioma del examen · ⚠ DUPLICADO de shared/domain/language.vo.ts: reutilizar el compartido (DRY)
+│   │   │   │   ├── answer-match.ts                                     # [CREAR] [2026-11-27] corrección local (sin IA) de completar, listening, dictado y speaking (variantes «|», 80 % de palabras)
 │   │   │   │   ├── exam-rules.ts                                       # examen final de curso y examen de nivel — intentos, esperas, tiempo total y preguntas por intento
+│   │   │   │   ├── exam-stats.ts                                       # [LISTAR] [2026-11-19] métricas puras de Gestión → Exámenes (abiertas orales/escritas, calificados hoy, aprobación, pendientes orales) · GET /quiz/exams/stats
 │   │   │   │   ├── final-exam-gate.ts                                  # alumno con el curso comprado y al 100 %
 │   │   │   │   └── spanish-text.ts                                     # enunciado u opciones escritos en español
 │   │   │   ├── infrastructure/
@@ -901,6 +952,7 @@ apps/backend/                                                           # MVC: V
 │   │   │   ├── infrastructure/
 │   │   │   │   ├── ai/
 │   │   │   │   │   └── reading-draft-client.adapter.ts                 # implementa ReadingDraftPort con el OllamaClient compartido (JSON restringido) y NORMALIZA la forma del JSON antes de dev…
+│   │   │   │   │   └── __tests__/reading-draft-dictation.spec.ts      # [2026-11-24] dictado: lista `sentences` → ≥ 3 párrafos de ≥ 5 frases (rebalance) + rescate de JSON cortado
 │   │   │   │   └── export/
 │   │   │   │       └── reading-pdf.ts                                  # definición declarativa del PDF (pdfmake) — título, cabecera, resumen y párrafos con traducción e IPA opcionales
 │   │   │   ├── presentation/
@@ -911,6 +963,7 @@ apps/backend/                                                           # MVC: V
 │   │   │   │   ├── dtos/                                               # DTOs (class-validator)
 │   │   │   │   │   └── report-export-response.dto.ts                   # [LISTAR, VER DETALLE] [Sprint 11.2] DTO de salida (@ApiProperty): exportación PDF, Excel o Word y su estado; esquema de respuesta en Swagger
 │   │   │   │   ├── queries/
+│   │   │   │   │   ├── dashboard-overview.query.ts                     # [LISTAR] [2026-11-19] resumen institucional del panel de Reportes (KPIs, actividad semanal, MCER, últimos usuarios, borradores) · Read Model SQL
 │   │   │   │   │   └── report-data.query.ts                            # reúne los MISMOS agregados que /admin/reports desde los puertos de Users, Score y Quiz
 │   │   │   │   └── use-cases/                                          # Casos de uso
 │   │   │   │       ├── download-report-export.use-case.ts              # [VER DETALLE] descargar archivo generado (Command, SRP)
@@ -918,6 +971,7 @@ apps/backend/                                                           # MVC: V
 │   │   │   ├── domain/
 │   │   │   │   ├── entities/                                           # Entidades de dominio
 │   │   │   │   │   └── report-export.entity.ts                         # Tabla TypeORM / entidad de dominio (report_export)
+│   │   │   │   ├── dashboard-overview.ts                               # [2026-11-19] forma del resumen de Reportes + funciones puras (growth, toWeekdays, toLevels)
 │   │   │   │   └── report-data.ts                                      # datos agregados (lo mismo que muestra /admin/reports) + puerto de los renderizadores
 │   │   │   ├── infrastructure/
 │   │   │   │   ├── queue/                                              # Colas Bull (procesadores)
@@ -927,6 +981,7 @@ apps/backend/                                                           # MVC: V
 │   │   │   │       ├── report-pdf.renderer.ts                          # ReportPdfRenderer (pdfmake)
 │   │   │   │       └── report-xlsx.renderer.ts                         # ReportXlsxRenderer (exceljs)
 │   │   │   ├── presentation/                                           # Capa Presentación — entrada HTTP
+│   │   │   │   ├── dashboard-overview.controller.ts                    # [LISTAR] [2026-11-19] GET /reports/overview?days=7|30|90 (ADMIN)
 │   │   │   │   └── report-exports.controller.ts                        # [CREAR, LISTAR, VER DETALLE, ELIMINAR] Endpoints REST, guards de rol y validación de DTOs
 │   │   │   └── reports.module.ts                                       # Composición DI del bounded context
 │   │   ├── scheduler/                                                  # Contexto del módulo «Scheduler (Tareas programadas)»
@@ -1009,7 +1064,7 @@ apps/backend/                                                           # MVC: V
 │   │   │   │   └── repositories/                                       # Repositorios (implementan los ports)
 │   │   │   │       └── user.repository.ts                              # [CREAR, LISTAR, VER DETALLE, EDITAR, ELIMINAR] Impl TypeORM con soft-delete
 │   │   │   ├── presentation/                                           # Capa Presentación — entrada HTTP
-│   │   │   │   ├── profile.controller.ts                               # [LISTAR, VER DETALLE, EDITAR, ELIMINAR] /profile/me: GET, GET history, PATCH, DELETE · ⚠ DUPLICADO con el módulo Profile (mismo caso de uso): consolidar en Profile y borrar de Users
+│   │   │   │   ├── profile.controller.ts                               # [LISTAR, VER DETALLE, EDITAR, ELIMINAR] /profile/me: GET, GET history, PATCH, DELETE · ⚠ DUPLICADO con el módulo Profile (mismo caso de uso): consolidar en Profile y borrar de Users · [2026-11-25] GET/PATCH /profile/me/avatar (UpdateAvatarDto; AvatarUseCase con logros avatar-achievements.vo)
 │   │   │   │   └── users.controller.ts                                 # [CREAR, LISTAR, VER DETALLE, EDITAR, ELIMINAR] Rutas ADMIN/TEACHER /users; POST delega en CreateUserUseCase
 │   │   │   └── users.module.ts                                         # Composición DI del bounded context
 │   │   ├── vocabulary/                                                 # Contexto del módulo «Vocabulary (Vocabulario e IPA)»
@@ -1309,7 +1364,8 @@ apps/backend/                                                           # MVC: V
 │   │   │   ├── help/
 │   │   │   │   └── help.use-cases.spec.ts                              # [CREAR, LISTAR, EDITAR] Manual idempotente, FAQ inicial sin duplicar, índice fail-soft, rol y valoración
 │   │   │   ├── notifications/
-│   │   │   │   └── email-outbox.use-cases.spec.ts                      # [CREAR, EDITAR] Guardar antes de enviar, envío idempotente, reintentos hasta «failed» y reintento manual
+│   │   │   │   ├── email-outbox.use-cases.spec.ts                      # [CREAR, EDITAR] Guardar antes de enviar, envío idempotente, reintentos hasta «failed» y reintento manual
+│   │   │   │   └── notifications-inbox.use-cases.spec.ts               # [CREAR, LISTAR, ELIMINAR] [RF-152] filtro y páginas acotadas, eliminar solo lo propio, aviso del ADMIN solo a activos y en varias páginas
 │   │   │   ├── payments/
 │   │   │   │   ├── mercadopago-gateway.spec.ts                         # preferencia en COP, estado por external_reference y firma del webhook (x-signature) · `fetch` simulado (sin red)
 │   │   │   │   └── payments.use-cases.spec.ts                          # [CREAR, EDITAR] Total en el servidor, webhook idempotente y reembolso total que revoca el acceso

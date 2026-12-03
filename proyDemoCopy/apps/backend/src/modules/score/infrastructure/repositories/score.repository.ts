@@ -44,6 +44,7 @@ export class ScoreRepository implements IScoreRepository {
       // [Join suave a users]: tabla en el mismo schema; concatena nombre para display | [Patrón]: Read Join
       .addSelect('u.first_name', 'firstName')
       .addSelect('u.last_name', 'lastName')
+      .addSelect('u.avatar_config', 'avatarConfig') // [2026-11-25]: avatar del alumno en el ranking del docente
       .addSelect('SUM(s.points)', 'totalPoints')
       .addSelect('COUNT(s.id)', 'quizzesCompleted')
       .addSelect('AVG(s.accuracy)', 'avgAccuracy')
@@ -56,12 +57,14 @@ export class ScoreRepository implements IScoreRepository {
       .groupBy('s.user_id')
       .addGroupBy('u.first_name')
       .addGroupBy('u.last_name')
+      .addGroupBy('u.avatar_config') // jsonb tiene igualdad (btree) → válido en GROUP BY
       .orderBy('"totalPoints"', 'DESC')
       .limit(limit)
       .getRawMany<{
         userId: string;
         firstName: string | null;
         lastName: string | null;
+        avatarConfig: Record<string, unknown> | null;
         totalPoints: string;
         quizzesCompleted: string;
         avgAccuracy: string;
@@ -76,6 +79,7 @@ export class ScoreRepository implements IScoreRepository {
         totalPoints: Number(r.totalPoints),
         quizzesCompleted: Number(r.quizzesCompleted),
         avgAccuracy: Number(r.avgAccuracy),
+        avatarConfig: r.avatarConfig ?? null,
       };
     });
   }

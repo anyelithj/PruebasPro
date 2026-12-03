@@ -10,7 +10,7 @@ const meta = {
   // [docs.description]: texto de la página autodocs | [Principio]: Documentación viva
   parameters: { docs: { description: { component: "Niveles MCER A1–C2\n\n**Patrón:** Atomic Design (organism) · **Principio:** SSOT · **Paradigma:** Declarativo" } } },
   component: LevelsMcer,
-  args: { l: dict.landing },
+  args: { l: dict.landing, locale: "es", byLevel: { A1: 3, B1: 2 } },
 } satisfies Meta<typeof LevelsMcer>;
 
 export default meta; // `export default` (ESM): Storybook lee el meta de la exportación por defecto

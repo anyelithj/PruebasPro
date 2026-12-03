@@ -9,6 +9,7 @@ import type {
   CertificateDetail,
   CertificateTemplate,
   ExamAttemptRow,
+  ExamStats,
   IssuedFilters,
   MyHistoryItem,
   PaginatedQuizzes,
@@ -139,7 +140,7 @@ export async function getIssuedCertificates(f: IssuedFilters = {}): Promise<Issu
 export async function getCertificateDetail(id: string): Promise<CertificateDetail> {
   return apiFetch<CertificateDetail>(`/certificates/${encodeURIComponent(id)}/detail`, { bearer: await withBearer() });
 }
-export async function issueCertificateManually(email: string, courseId: string, reason: string): Promise<unknown> {
+export async function issueCertificateManually(email: string, courseId: string, reason: string): Promise<{ id: string }> {
   return apiFetch(`/certificates/manual`, { method: "POST", body: { email, courseId, reason }, bearer: await withBearer() });
 }
 export async function reissueCertificate(id: string, body: { recipientName?: string; courseTitle?: string; reason: string }): Promise<unknown> {
@@ -151,6 +152,11 @@ export async function updateCertificateNotes(id: string, adminNotes: string): Pr
 export async function requestCertificateRevocation(id: string, reason: string): Promise<unknown> {
   return apiFetch(`/certificates/${encodeURIComponent(id)}/revoke-request`, { method: "POST", body: { reason }, bearer: await withBearer() });
 }
+// [getExamStats · 2026-11-19]: tarjetas de Gestión → Exámenes (todo calculado en NestJS desde la BD) | [Patrón]: Facade
+export async function getExamStats(): Promise<ExamStats> {
+  return apiFetch<ExamStats>("/quiz/exams/stats", { bearer: await withBearer() });
+}
+
 // [2026-11-09 · RF-32]: intentos por alumno, restablecer (ADMIN) y plantilla del PDF
 export async function getExamAttempts(search = ""): Promise<ExamAttemptRow[]> {
   return apiFetch<ExamAttemptRow[]>(`/quiz/exams/attempts?${new URLSearchParams(search ? { search } : {})}`, { bearer: await withBearer() });

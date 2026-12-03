@@ -27,6 +27,7 @@ import {
 } from '../application/use-cases/list-faqs.use-case';
 import {
   ArchiveFaqUseCase,
+  DeleteFaqUseCase,
   UpdateFaqUseCase,
 } from '../application/use-cases/update-faq.use-case';
 // [Controller Faqs · Sprint 7.10 · RF-94/97]: FAQ públicas (leer y buscar) y gestión ADMIN (crear, editar, archivar) | [Patrón]: Thin Controller | [Principio]: SRP + mínimo privilegio (@Public solo en lectura; escribir exige ADMIN) | [Paradigma]: POO + Decoradores
@@ -40,6 +41,7 @@ export class FaqsController {
     private readonly get: GetFaqUseCase,
     private readonly update: UpdateFaqUseCase,
     private readonly archive: ArchiveFaqUseCase,
+    private readonly remove: DeleteFaqUseCase,
   ) {}
 
   @Public()
@@ -49,6 +51,15 @@ export class FaqsController {
   })
   findAll(@Query() q: ListFaqsQuery) {
     return this.list.execute(q);
+  }
+
+  // [Gestión · 2026-11-22]: listado del panel ADMIN (Soporte y Guía) con publicadas y archivadas | va ANTES de ':id' (orden de rutas de NestJS)
+  @Get('manage')
+  @Roles(Role.ADMIN)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'FAQ publicadas y archivadas (ADMIN · Gestión)' })
+  findManaged(@Query() q: ListFaqsQuery) {
+    return this.list.execute(q, true);
   }
 
   @Public()
@@ -88,5 +99,17 @@ export class FaqsController {
     @Headers('authorization') auth: string,
   ) {
     return this.archive.execute(id, bearer(auth));
+  }
+
+  // [Borrado definitivo · 2026-11-22]: Gestión → Soporte y Guía «Eliminar» (archivar sigue siendo DELETE :id)
+  @Delete(':id/permanent')
+  @Roles(Role.ADMIN)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: 'Eliminar FAQ definitivamente (ADMIN)' })
+  deleteOne(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Headers('authorization') auth: string,
+  ) {
+    return this.remove.execute(id, bearer(auth));
   }
 }

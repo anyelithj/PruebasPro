@@ -204,7 +204,7 @@ export function salvageParagraphs(
   raw: string | undefined,
 ): Record<string, unknown> | null {
   const text = raw ?? '';
-  const at = text.search(/"(?:paragraphs|stanzas)"\s*:\s*\[/);
+  const at = text.search(/"(?:paragraphs|stanzas|sentences)"\s*:\s*\[/); // [2026-11-24]: + `sentences` (formato del dictado; cada frase rescatada se reparte luego con rebalance)
   if (at < 0) return null;
   // `(?:[^"\\]|\\.)*`: cadena JSON con escapes (\" \n) · grupo `(\s*:)?` presente = era una CLAVE ({"text":"…"}) → se descarta (consumirla evita que la regex reempiece en su comilla de cierre) | `JSON.parse` del literal la decodifica
   const decode = (lit: string): string => {
@@ -266,11 +266,14 @@ export function paragraphsOf(
                 (v as { content?: unknown }).content,
             )
           : '';
+  // [2026-11-24 · Dictado]: {"sentences":[…]} → UN párrafo con todas las frases (rebalance lo reparte después en párrafos de ≥ 5 frases)
   const list = Array.isArray(raw.paragraphs)
     ? raw.paragraphs.map(asText)
     : Array.isArray(raw.stanzas)
       ? raw.stanzas.map(asText)
-      : [];
+      : Array.isArray(raw.sentences)
+        ? [raw.sentences.map(asText).map((x) => x.trim()).filter(Boolean).join(' ')]
+        : [];
   const fallback = asText(
     raw.text ?? raw.body ?? raw.content ?? raw.story ?? raw.poem ?? raw.article,
   );
@@ -493,6 +496,11 @@ export class ReadingDraftClient implements ReadingDraftPort {
         ? `${minS} sentences`
         : `${minS}-${maxS} sentences`;
     const source = req.sourceText?.trim();
+    // [2026-11-24 · Dictado incompleto («la IA solo escribió 10 frases en 2 párrafos»)]: el modelo pequeño cuenta mal «3 párrafos × 6 frases»
+    // pero sí respeta una LISTA de N frases → en el dictado se pide `sentences` (N = párrafos × máx.) y `rebalance` las reparte en párrafos (determinístico)
+    // [Patrón]: Strategy de formato de salida por tipo de texto | [Principio]: determinístico primero (el reparto no usa el LLM)
+    const flat = req.kind === 'dictation' && !verse;
+    const flatCount = shape.paragraphs * maxS;
     const prompt = [
       ...this.fixLine(issue, req, shape),
       source
@@ -500,9 +508,13 @@ export class ReadingDraftClient implements ReadingDraftPort {
         : `Write an ORIGINAL ${READING_GENRE_PROMPT[req.genre]} ENTIRELY in ${lang} for learners at CEFR ${req.level} (${level}) about "${req.topic}".${req.language === 'es' ? '' : ' The topic may be written in Spanish: translate it; never write the text in Spanish.'}`,
       `Language level: ${LEVEL_HINT[req.level] ?? LEVEL_HINT.A2}.`,
       // [Estructura explícita]: número MÍNIMO de párrafos (≥ 6) y frases por párrafo → los modelos pequeños respetan cuentas concretas mejor que «about N words»
-      `LENGTH (mandatory): at least ${shape.paragraphs} ${unit}${shape.paragraphs > 5 ? ' (more than 5)' : ''}; EACH ${verse ? 'stanza' : 'paragraph'} has ${per}${verse ? '' : ' (never one or two sentences per paragraph)'}. About ${words} words in total.`,
+      flat
+        ? `LENGTH (mandatory): EXACTLY ${flatCount} sentences that tell ONE connected text in order (beginning, middle, end). Each sentence is short and complete and ends with a period, question mark or exclamation mark.`
+        : `LENGTH (mandatory): at least ${shape.paragraphs} ${unit}${shape.paragraphs > 5 ? ' (more than 5)' : ''}; EACH ${verse ? 'stanza' : 'paragraph'} has ${per}${verse ? '' : ' (never one or two sentences per paragraph)'}. About ${words} words in total.`,
       `Every sentence of the text MUST be in ${lang} (no translations, no IPA). The "title" in ${lang}; the "summary" is ONE sentence in SPANISH.`,
-      `Return ONLY JSON: {"title":"...","summary":"...","paragraphs":["${verse ? 'verse 1\\nverse 2\\nverse 3\\nverse 4' : 'sentence 1. sentence 2. sentence 3. sentence 4. sentence 5.'}", ... ${shape.paragraphs} items or more]}.`,
+      flat
+        ? `Return ONLY JSON: {"title":"...","summary":"...","sentences":["1st sentence.","2nd sentence.", ... ${flatCount} items]}.`
+        : `Return ONLY JSON: {"title":"...","summary":"...","paragraphs":["${verse ? 'verse 1\\nverse 2\\nverse 3\\nverse 4' : 'sentence 1. sentence 2. sentence 3. sentence 4. sentence 5.'}", ... ${shape.paragraphs} items or more]}.`,
       ...(source ? [`Material:\n${source.slice(0, 6000)}`] : []),
     ].join('\n');
     // [num_predict · 2026-10-27]: ~2,5 tokens por palabra (idiomas no ingleses y chino gastan más) + JSON y resumen, techo 3000 (cabe en OLLAMA_NUM_CTX 4096 con el prompt)

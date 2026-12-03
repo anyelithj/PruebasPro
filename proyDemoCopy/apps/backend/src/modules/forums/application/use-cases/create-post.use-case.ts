@@ -54,8 +54,8 @@ export class CreatePostUseCase {
       await this.notify
         .execute({
           userId: thread.authorId,
-          title: `Nueva respuesta en «${thread.title}»`,
-          body: `${post.authorName}: ${body.slice(0, 140)}`,
+          event: 'forum.reply', // [2026-11-26]: plantilla editable en Gestión → Notificaciones automáticas
+          vars: { thread: thread.title, author: post.authorName, excerpt: body.slice(0, 140) },
           href: `/foros/hilo/${threadId}`,
         })
         .catch((err: unknown) =>

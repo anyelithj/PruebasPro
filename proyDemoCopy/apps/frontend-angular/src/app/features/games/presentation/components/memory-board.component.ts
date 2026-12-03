@@ -8,7 +8,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { shuffle, type VocabItem } from '../../domain/models/games';
+import { gridSide, shuffle, type VocabItem } from '../../domain/models/games';
 // [MemoryBoardComponent · Presentacional · Sprint 8.8]: tablero de parejas palabra ↔ imagen (emoji) o traducción | [Patrón]: State Machine (0, 1 o 2 cartas volteadas → pareja / sin pareja) + Presentational Component | [Principio]: SRP (la página envía la ronda) | [Paradigma]: Reactivo (signals)
 // [2026-11-14 · como el memo de 50languages]: las DOS cartas de la pareja llevan la MISMA imagen + su texto (una en el idioma meta, otra en español)
 // → el estudiante empareja por sentido y no adivina a qué palabra corresponde una imagen ambigua
@@ -30,12 +30,16 @@ interface MemoryCard {
   template: `
     <p class="mb-3 font-semibold" aria-live="polite">{{ leftLabel() }}</p>
     <!-- [Rejilla responsive · 2026-10-27]: 3 columnas en móvil · 4 en tableta (md) · 6 en escritorio (lg+) → antes 4 cartas cuadradas enormes por fila | Tailwind breakpoints md/lg (mobile-first) -->
-    <div class="mx-auto grid max-w-5xl grid-cols-3 gap-2 md:grid-cols-4 lg:grid-cols-6 lg:gap-3">
+    <!-- [2026-11-27 · tablero cuadrado y cartas pequeñas]: √cartas columnas (4×4 con 8 parejas) · cartas cuadradas de máx. 7.5rem · \`w-fit mx-auto\` (Tailwind) -->
+    <div
+      class="mx-auto grid w-fit max-w-full gap-2"
+      [style.grid-template-columns]="'repeat(' + side() + ', minmax(0, 7.5rem))'"
+    >
       @for (c of cards(); track c.id) {
         @let open = flipped().includes(c.id) || matched().has(c.pair);
         <button
           type="button"
-          class="grid aspect-[4/3] min-h-16 place-items-center overflow-hidden rounded-xl border-2 p-1.5 text-center text-xs font-bold leading-tight break-words transition-all hyphens-auto sm:text-sm"
+          class="grid aspect-square w-full place-items-center overflow-hidden rounded-xl border-2 p-1.5 text-center text-xs font-bold leading-tight break-words transition-all hyphens-auto sm:text-sm"
           [class]="
             matched().has(c.pair)
               ? 'border-transparent bg-tone-brand-soft text-tone-brand'
@@ -81,6 +85,7 @@ export class MemoryBoardComponent {
   readonly completed = output<void>();
 
   protected readonly cards = signal<MemoryCard[]>([]);
+  protected readonly side = computed(() => gridSide(this.cards().length)); // Columnas = √cartas
   protected readonly flipped = signal<number[]>([]); // ids volteados (máx. 2)
   protected readonly matched = signal(new Set<number>());
   protected readonly leftLabel = computed(() =>

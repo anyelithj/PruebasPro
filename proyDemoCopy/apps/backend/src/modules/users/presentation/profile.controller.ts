@@ -10,6 +10,7 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import {
+  IsBoolean,
   IsIn,
   IsOptional,
   IsString,
@@ -27,6 +28,7 @@ import { UpdateProfileUseCase } from '../application/use-cases/update-profile.us
 import { GetUserHistoryUseCase } from '../application/use-cases/get-user-history.use-case';
 import { DeleteAccountUseCase } from '../application/use-cases/delete-account.use-case';
 import { ChangePasswordUseCase } from '../application/use-cases/change-password.use-case';
+import { AvatarUseCase } from '../application/use-cases/avatar.use-case'; // [2026-11-25]: avatar con logros
 
 export class UpdateProfileDto {
   @ApiProperty({ required: false })
@@ -101,6 +103,22 @@ export class ChangePasswordDto {
   newPassword!: string;
 }
 
+// [UpdateAvatarDto · 2026-11-25]: avatar del perfil → colores hex (#RRGGBB) y accesorio de una lista cerrada | `class-validator` (NestJS) | [Principio]: Fail Fast
+const HEX = /^#[0-9a-fA-F]{6}$/;
+export class UpdateAvatarDto {
+  @Matches(HEX) skinColor!: string;
+  @Matches(HEX) eyeColor!: string;
+  @Matches(HEX) hairColor!: string;
+  @Matches(HEX) clothesColor!: string;
+  @IsIn(['none', 'glasses', 'headphones', 'cap', 'vr']) accessory!: string;
+  // [2026-11-25]: mostrar el avatar en la credencial PÚBLICA (nunca en el PDF oficial) | opcional, por defecto no
+  @IsOptional() @IsBoolean() showOnCredential?: boolean;
+  // [2026-11-26]: foto del perfil → iniciales, avatar o foto | `@IsIn` (class-validator): lista cerrada
+  @IsOptional() @IsIn(['initials', 'avatar', 'photo']) profilePicture?: 'initials' | 'avatar' | 'photo';
+  // [2026-11-26]: foto subida como data URL de imagen (sin SVG → sin scripts) · '' = borrar · ausente = no cambia | `@Matches` + `@MaxLength` (class-validator) | [Seguridad]: validación en la frontera
+  @IsOptional() @IsString() @MaxLength(400_000) @Matches(/^(data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+)?$/) photo?: string;
+}
+
 @ApiTags('profile')
 @ApiBearerAuth()
 @Controller('profile')
@@ -111,7 +129,23 @@ export class ProfileController {
     private readonly getHistoryUC: GetUserHistoryUseCase,
     private readonly deleteAccountUC: DeleteAccountUseCase,
     private readonly changePasswordUC: ChangePasswordUseCase,
+    private readonly avatar: AvatarUseCase, // [2026-11-25]: logros del avatar + guardar comprobando el accesorio
   ) {}
+
+  // [GET /profile/me/avatar · 2026-11-25]: accesorios desbloqueados por logros (certificados, lecturas, Listening validado) | `@CurrentUser`: solo los MÍOS
+  @Get('me/avatar')
+  @ApiOperation({ summary: 'Avatar accessories unlocked by real achievements' })
+  async myAvatarUnlocks(@CurrentUser() user: JwtPayload) {
+    return { unlocks: await this.avatar.unlocks(user.sub) };
+  }
+
+  // [PATCH /profile/me/avatar · 2026-11-25]: guarda el avatar en la BD; accesorio bloqueado → 403 | [Patrón]: Command
+  @Patch('me/avatar')
+  @ApiOperation({ summary: 'Save own avatar configuration' })
+  async updateMyAvatar(@CurrentUser() user: JwtPayload, @Body() dto: UpdateAvatarDto) {
+    const { skinColor, eyeColor, hairColor, clothesColor, accessory, showOnCredential, profilePicture, photo } = dto;
+    return this.avatar.save(user.sub, { skinColor, eyeColor, hairColor, clothesColor, accessory, showOnCredential: showOnCredential ?? false, profilePicture: profilePicture ?? 'initials' }, photo);
+  }
 
   @Get('me')
   @ApiOperation({ summary: 'Get own profile' })

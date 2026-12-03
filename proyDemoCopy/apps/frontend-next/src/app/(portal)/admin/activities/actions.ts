@@ -2,18 +2,22 @@
 import { revalidatePath } from "next/cache";
 import { apiFetch } from "@/lib/api-client";
 import { getCurrentAccessToken } from "@/lib/auth";
-import { ACTIVITY_TAB_KEYS, GAMES, removeActivity, setActivityPublished, type ActivityTab } from "@/lib/activities-api";
-import { ACTIVITY_KINDS, deckItemsOf, isCreatableKind, validateDraft, type ActivityDraft, type AiInput, type AiResult, type ApiPort, type CreatableKind, type EditApiPort, type KindContext } from "@/lib/activity-kinds"; // [2026-10-24]: estrategias de «Crear actividad»
+import { ACTIVITY_TABS, GAMES, removeActivity, setActivityPublished, type ActivityTab } from "@/lib/activities-api";
+import { ACTIVITY_KINDS, deckItemsOf, isCreatableKind, validateDraft, type ActivityDraft, type AiInput, type AiResult, type ApiPort, type CreatableKind, type EditApiPort, type Entry, type KindContext } from "@/lib/activity-kinds"; // [2026-10-24]: estrategias de «Crear actividad»
 import { isLanguage, LEVEL_OPTIONS } from "@/lib/languages";
 // [Server Actions de Actividades · 2026-10-23]: eliminar una actividad de cualquier sección desde Gestión | [Patrón]: Command | [Principio]: SRP + validación en el servidor (la pestaña llega del cliente)
+
+// [isManagedTab · 2026-11-22]: lista blanca = TODAS las secciones definidas (incluye «grammar», que no sale en las pestañas pero sí en Gestión → Recursos) | `Object.hasOwn` (ES2022)
+const isManagedTab = (tab: string): tab is ActivityTab => Object.hasOwn(ACTIVITY_TABS, tab);
 
 type RowResult = { ok: true; notice?: string } | { ok: false; message: string }; // Mismo contrato que RowActions
 
 export async function deleteActivityAction(tab: ActivityTab, id: string): Promise<RowResult> {
-  if (!ACTIVITY_TAB_KEYS.includes(tab)) return { ok: false, message: "Sección no válida." }; // [Fail Fast]: nunca se construye una ruta con un valor arbitrario
+  if (!isManagedTab(tab)) return { ok: false, message: "Sección no válida." }; // [Fail Fast]: nunca se construye una ruta con un valor arbitrario
   try {
     await removeActivity(tab, id);
     revalidatePath("/admin/activities");
+    if (tab === "grammar") revalidatePath("/admin/curriculum"); // Las fichas se listan en Gestión → Recursos
     return { ok: true };
   } catch (err) {
     return { ok: false, message: err instanceof Error ? err.message : String(err) };
@@ -22,11 +26,12 @@ export async function deleteActivityAction(tab: ActivityTab, id: string): Promis
 
 // [setActivityPublishedAction · 2026-10-23]: Publicar / Despublicar desde la tabla (mismo botón que Recursos) | revalida Gestión y la página del estudiante
 export async function setActivityPublishedAction(tab: ActivityTab, id: string, publish: boolean): Promise<RowResult> {
-  if (!ACTIVITY_TAB_KEYS.includes(tab)) return { ok: false, message: "Sección no válida." };
+  if (!isManagedTab(tab)) return { ok: false, message: "Sección no válida." };
   try {
     const notice = await setActivityPublished(tab, id, publish);
     revalidatePath("/admin/activities");
     revalidatePath("/actividades");
+    if (tab === "grammar") { revalidatePath("/admin/curriculum"); revalidatePath("/resources"); } // Fichas: Gestión → Recursos y Recursos del estudiante
     return notice ? { ok: true, notice } : { ok: true };
   } catch (err) {
     return { ok: false, message: err instanceof Error ? err.message : String(err) };
@@ -61,7 +66,7 @@ type KindResult<T> = ({ ok: true } & T) | { ok: false; message: string }; // Uni
 // [apiPort]: adaptador del puerto de salida con la sesión actual | `bearer` se lee una vez por acción
 async function apiPort(): Promise<ApiPort> {
   const bearer = (await getCurrentAccessToken()) ?? undefined;
-  return { post: <T,>(path: string, body?: unknown) => apiFetch<T>(path, { method: "POST", body: body ?? {}, bearer }) };
+  return { post: <T,>(path: string, body?: unknown) => apiFetch<T>(path, { method: "POST", body: body ?? {}, bearer }), get: <T,>(path: string) => apiFetch<T>(path, { bearer }) };
 }
 
 // [editPort · 2026-10-27]: puerto con GET/POST/PATCH/DELETE para «Editar» (mismo token, una lectura por acción) | [Patrón]: Adapter
@@ -100,6 +105,20 @@ export async function draftActivityAction(kind: CreatableKind, ctx: KindContext,
     const result = await ACTIVITY_KINDS[kind].ai.run({ topic, count: Number(input?.count) || 1, sourceText: String(input?.sourceText ?? "").slice(0, 20_000), meta: cleanRecord(input?.meta) }, c, await apiPort());
     if (result.kind === "created") revalidatePath("/admin/activities");
     return { ok: true, result };
+  } catch (err) {
+    return fail(err);
+  }
+}
+
+// [regenerateEntryAction · 2026-11-27 · pedido del usuario «icono refrescar para que la IA cambie ese ítem»]: delega en `strategy.regenerate` con el token
+//   del servidor; entradas del cliente saneadas (cleanRecord/cleanDraft) | [Patrón]: Command + Strategy | [Principio]: validación en la frontera de confianza
+export async function regenerateEntryAction(kind: CreatableKind, title: string, meta: Record<string, string>, entry: Entry, entries: Entry[]): Promise<KindResult<{ entry: Entry }>> {
+  if (!isCreatableKind(kind) || !ACTIVITY_KINDS[kind].regenerate) return { ok: false, message: "Este tipo no admite regenerar con IA." };
+  const d = cleanDraft({ title, meta, entries });
+  if (d.title.trim().length < 2) return { ok: false, message: "Escribe el tema antes de pedir otro elemento a la IA." };
+  try {
+    const next = await ACTIVITY_KINDS[kind].regenerate!({ title: d.title, meta: d.meta, entry: cleanRecord(entry), entries: d.entries }, await apiPort());
+    return next ? { ok: true, entry: next } : { ok: false, message: "La IA no propuso un elemento nuevo. Intenta de nuevo." };
   } catch (err) {
     return fail(err);
   }

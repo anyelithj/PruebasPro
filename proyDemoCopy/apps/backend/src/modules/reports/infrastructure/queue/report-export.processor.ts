@@ -72,8 +72,8 @@ export class ReportExportProcessor {
       });
       await this.notify.execute({
         userId: row.userId,
-        title: `Tu reporte ${row.format.toUpperCase()} está listo`,
-        body: 'Descárgalo desde Reportes.',
+        event: 'report.ready', // [2026-11-26]: plantilla editable en Gestión
+        vars: { format: row.format.toUpperCase() },
         href: '/admin/reports',
         payload: { reportExportId: row.id },
       });
@@ -86,8 +86,8 @@ export class ReportExportProcessor {
       if (last)
         await this.notify.execute({
           userId: row.userId,
-          title: 'No se pudo generar tu reporte',
-          body: message.slice(0, 300),
+          event: 'report.failed',
+          vars: { error: message.slice(0, 300) },
           href: '/admin/reports',
         });
       this.logger.warn(

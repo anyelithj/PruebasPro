@@ -11,6 +11,7 @@ import pytest
 from src.modules.language_tools.application.schemas.translate_request import TranslateRequest
 from src.modules.language_tools.application.use_cases.translate_text import DETERMINISTIC, TranslateTextUseCase
 from src.modules.language_tools.infrastructure.translation_cache import TranslationCache
+from src.modules.model_router.domain.router import ModelRouter
 
 
 class SpyLlm:
@@ -25,7 +26,7 @@ class SpyLlm:
 
 
 def uc(llm: SpyLlm) -> TranslateTextUseCase:
-    return TranslateTextUseCase(llm, "qwen2.5:3b", TranslationCache())  # type: ignore[arg-type]
+    return TranslateTextUseCase(llm, ModelRouter.single("qwen2.5:3b"), TranslationCache())  # type: ignore[arg-type]
 
 
 async def test_caso_c_titulo_hands_to_myself_tres_opciones_sin_llm() -> None:
@@ -101,7 +102,7 @@ async def test_tarea_9_la_traduccion_recibe_frases_revisadas_del_rag_y_deja_traz
         return [("frase-7", "Nice to meet you = Mucho gusto [fuente: Saludos]")]
 
     llm = SpyLlm({"translation": "¡Mucho gusto! Soy de Colombia."})
-    use_case = TranslateTextUseCase(llm, "qwen2.5:3b", TranslationCache(), refs)  # type: ignore[arg-type]
+    use_case = TranslateTextUseCase(llm, ModelRouter.single("qwen2.5:3b"), TranslationCache(), refs)  # type: ignore[arg-type]
     res = await use_case.execute(TranslateRequest(text="Nice to meet you! I am from Colombia, and I like it.", source="en"))
     assert "REFERENCIAS" in str(llm.calls[0]["prompt"]) and "Mucho gusto" in str(llm.calls[0]["prompt"])
     assert res.references == ["frase-7"]
@@ -112,7 +113,7 @@ async def test_tarea_9_sin_material_o_rag_caido_traduce_igual() -> None:
         raise RuntimeError("caído")
 
     llm = SpyLlm({"translation": "Me gusta leer libros por la noche."})
-    res = await TranslateTextUseCase(llm, "qwen2.5:3b", TranslationCache(), broken).execute(  # type: ignore[arg-type]
+    res = await TranslateTextUseCase(llm, ModelRouter.single("qwen2.5:3b"), TranslationCache(), broken).execute(  # type: ignore[arg-type]
         TranslateRequest(text="I like reading books at night.", source="en")
     )
     assert "REFERENCIAS" not in str(llm.calls[0]["prompt"]) and res.references == [] and res.translation

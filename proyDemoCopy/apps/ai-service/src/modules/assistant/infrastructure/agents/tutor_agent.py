@@ -14,6 +14,11 @@ from src.modules.assistant.domain.entities.conversation import Conversation
 from src.modules.assistant.domain.interfaces.agent import AgentReply, Source
 from src.modules.assistant.domain.value_objects.screen_context import ScreenContext
 from src.modules.feedback.domain.interfaces.llm_client import LLMClient
+from src.modules.model_router.application.fallback_chain import run_chain
+from src.modules.model_router.domain.router import ModelRouter, Route
+from src.modules.model_router.infrastructure.routing_config import get_model_router
+from src.shared.domain.fallback import LLM_UNAVAILABLE_TEXT, FallbackReason
+from src.shared.domain.languages import LANGUAGE_CODES, NAME_ES, Task
 from src.modules.feedback.infrastructure.clients.rag_retriever import RAGRetriever, reference_lines
 from src.modules.assistant.domain.value_objects.pronunciation_query import pronunciation_targets  # [Tarea 9]: pronunciación → diccionario
 from src.modules.language_tools.domain.interfaces.phonetizer import Phonetizer  # [Port]: diccionario fonético (espeak-ng)
@@ -29,10 +34,7 @@ from src.modules.assistant.domain.value_objects.language_usage import (
     target_share,
 )
 
-_LANGUAGES = {
-    "en": "inglés", "fr": "francés", "de": "alemán", "es": "español",
-    "pt": "portugués", "zh": "chino mandarín", "ru": "ruso",
-}
+_LANGUAGES = NAME_ES  # [Paso 1 del enrutador]: lista y nombres únicos de la plataforma (src/shared/domain/languages.py)
 
 _SYSTEM_PROMPT = (
     "Eres el tutor de idiomas de AulaDeIdiomas. Usas el español y el idioma que estudia el alumno en la proporción que marca "
@@ -73,6 +75,21 @@ _SMALL_TALK = frozenset({
 })
 
 
+# [Saludos · 2026-11-24 · bug «hello» → «¿Quieres practicar hablar sobre tu familia? Mejor así: …»]: ante un saludo el modelo pequeño
+# inventaba un tema y una «corrección» que nadie pidió → el saludo se responde de forma DETERMINISTA (sin LLM) | [Principio]: Deterministic-first
+_GREETINGS = frozenset({"hola", "hi", "hello", "hey", "buenas", "buenos", "bonjour", "salut", "hallo", "olá", "ola", "привет", "你好"})
+_GREETING_REPLY = "{word}! 😊 ¿Qué quieres practicar hoy en {lang}? Dime un tema o una duda (gramática, vocabulario, pronunciación…) o elige uno de «Tópicos sugeridos»."
+
+
+def _greeting_word(text: str) -> str | None:
+    """Primer saludo del mensaje («hello there» → «Hello») o None si el mensaje no es un saludo. | Función pura."""
+    words = [w.strip("¡!¿?.,;:") for w in text.lower().split()]
+    if not _is_small_talk(text):
+        return None
+    word = next((w for w in words if w in _GREETINGS), None)
+    return word[:1].upper() + word[1:] if word else None
+
+
 # [Política de idioma por nivel MCER · 2026-10-23 → 2026-10-28]: cuánto español usa el TUTOR por banda + meta mínima del ALUMNO por nivel
 # (la meta sale de TARGET_SHARE_BY_LEVEL: A1 30 % · A2 40 % · B1 60 % · B2 75 % · C1 90 % · C2 100 %) | [Patrón]: Table-Driven (dict) | [Principio]: OCP + SSOT
 _LEVEL_POLICY = {
@@ -94,6 +111,8 @@ _SPANISH_EXAMPLE = (
 # [2026-11-09]: «el 40 % de tus palabras» no se entendía → la meta es sobre la conversación
 # [2026-11-09 · 2.º pase]: sonaba a orden brusca → invitación + qué hacer si no sabe decir algo
 _SWITCH_LINE = "Ahora te toca a ti: a partir de tu próximo mensaje, intenta escribirme en {lang}. En el nivel {level} la meta es que al menos el {pct} % de la conversación sea en {lang}; si no sabes decir algo, escríbelo en español y te ayudo."
+# [2026-11-26]: el modelo no respondió y no hay material del curso sobre la duda → mensaje honesto en vez de «Revisa el concepto clave…»
+_UNAVAILABLE_LINE = "Ahora mismo el tutor no pudo generar la explicación (el modelo tardó demasiado) y ese tema todavía no está en el material del curso. Vuelve a enviarme tu pregunta en un momento o repásalo en Recursos → Gramática de {lang}."
 _CONTINUE_LINE = "¿Seguimos? Escríbeme otra frase en {lang} sobre este tema."  # [2026-11-09]: la conversación no se queda sin siguiente paso
 _REPHRASE_LINE = "Tu uso del {lang} en esta conversación va en {ratio} % (meta {pct} %). Reescribe tu último mensaje en {lang}, por favor."
 
@@ -117,15 +136,18 @@ def _is_small_talk(text: str) -> bool:
 
 
 class TutorAgent:
-    def __init__(self, llm: LLMClient, retriever: RAGRetriever, phonetizer: Phonetizer | None = None) -> None:
+    def __init__(
+        self, llm: LLMClient, retriever: RAGRetriever, phonetizer: Phonetizer | None = None, router: ModelRouter | None = None
+    ) -> None:
         self._llm = llm
+        self._router = router or get_model_router()  # [Paso 4b]: (tutor, idioma) → principal + respaldos | adaptador → su raíz por defecto
         self._retriever = retriever
         self._phonetizer = phonetizer  # [Tarea 9]: None = sin diccionario fonético (tests); la pronunciación cae al modelo con prudencia
 
     async def _pronunciation(self, user_input: str, language: str | None) -> str:
         """Bloque «PRONUNCIACIÓN» con la IPA del diccionario (vacío si no se pregunta por pronunciación o no hay diccionario)."""
         words = pronunciation_targets(user_input)
-        if not words or self._phonetizer is None or language not in _LANGUAGES:
+        if not words or self._phonetizer is None or language is None or language not in _LANGUAGES:  # `is None`: estrecha el tipo (Mapping)
             return ""
         try:
             per_accent = {accent: await self._phonetizer.ipa_words(words, voice) for accent, voice in ipa_voices(language).items()}
@@ -156,7 +178,7 @@ class TutorAgent:
         history_block = "\n".join(
             f"{'Estudiante' if m.role == 'user' else 'Tutor'}: {m.content}" for m in conversation.last_n(7)[:-1]
         ) or "(ninguna: es el primer mensaje del alumno)"
-        studying = f"El alumno estudia {_LANGUAGES[language]}.\n" if language in _LANGUAGES else ""
+        studying = f"El alumno estudia {_LANGUAGES[language]}.\n" if language is not None and language in _LANGUAGES else ""
         level = context.level if context else None
         if level:  # [Nivel MCER · Sprint 7.8]: gradúa vocabulario, gramática y longitud de los ejemplos
             studying += f"Su nivel MCER es {level}: usa vocabulario y estructuras de ese nivel.\n"
@@ -177,35 +199,89 @@ class TutorAgent:
         # [Uso del idioma · 2026-10-28]: medición determinista de TODA la conversación (incluido este mensaje) → prompt + aviso + UI
         usage = measure_conversation(conversation.messages, language or "", level) if _measures(language) else None
         lang_name = _LANGUAGES.get(language or "", language or "")
+        greeting = _greeting_word(user_input)
+        if greeting:  # [2026-11-24]: saludo → respuesta fija con el mismo saludo y la pregunta del tema (sin LLM → sin temas ni correcciones inventadas)
+            return AgentReply(_GREETING_REPLY.format(word=greeting, lang=lang_name or "el idioma que estudias"), sources=[], answered_by="engine", language_usage=usage, fallback_reason=None)
         doubt = _is_doubt(user_input)  # [2026-10-30]: una duda de teoría se puede preguntar en español: ni aviso de cambio ni «reescríbelo»
         must_rephrase = usage is not None and usage.announced and not small_talk and not doubt and _short_of_goal(user_input, usage)
-        if doubt and not small_talk:  # [2026-11-09]: la duda se explicaba y la charla moría en «¿Entiendes esto?» → explicación + mini-ejercicio para que participe
-            prompt += f" (El alumno tiene una duda: explícala en español, sencillo, con 2 ejemplos cortos en {lang_name} y su traducción correcta; termina con UN mini-ejercicio fácil en {lang_name} para comprobar que lo entendió.)"
+        if doubt and not small_talk:  # [2026-11-09]: la duda se explicaba y la charla moría en «¿Entiendes esto?»
+            # [2026-11-25 · pedido del usuario «al final tiene que explicar el tema (p. ej. el verbo to be) con ejemplos claros»]: qué es + cómo se usa + 3 ejemplos;
+            # A1–A2 con traducción al español, B1+ sin traducción | el cierre «¿Seguimos?…» lo añade el sistema (determinista), no el modelo
+            prompt += f" (El alumno tiene una duda: {_doubt_instruction(level, lang_name)})"
         if must_rephrase:  # [Enforce]: el mensaje no llega a la meta → respuesta breve + cómo decirlo en el idioma meta (la petición de reescribir la añade el sistema)
             prompt += f" (El alumno escribió casi todo en español: responde en una línea y muéstrale cómo decirlo en {lang_name}; no lances un reto nuevo.)"
         system = _SYSTEM_PROMPT.format(lang=_LANGUAGES.get(language or "", "el idioma que estudias"))  # [2026-10-25]: «A partir de ahora respóndeme en inglés»
-        reply = await self._llm.generate(prompt, system=system, max_tokens=400, temperature=0.5)
+        route = self._router.resolve(Task.TUTOR, language if language in LANGUAGE_CODES else None)  # Sin idioma de la plataforma → valor de la tarea
+        reply, reason = await self._generate(route, prompt, system=system, max_tokens=400, temperature=0.5)
+        # [Respaldo con material · 2026-11-25 · bug «Revisa el concepto clave…» ante «no me quedó claro el verbo to be»]: si NINGÚN modelo responde y el RAG trajo
+        # material aprobado del curso (BD), se explica con ese material en vez del texto genérico | [Principio]: Deterministic-first + nada inventado
+        if reply == LLM_UNAVAILABLE_TEXT:
+            # [2026-11-26 · pedido del usuario: el tutor respondía «Revisa el concepto clave…» a «no me quedó claro el verbo to be»]: sin material del nivel
+            #   se busca en TODO el material aprobado del idioma (sin filtro de nivel); si tampoco hay, se dice con honestidad qué pasó (nunca el texto genérico)
+            if not refs and not small_talk:
+                refs = await self._retriever.references(user_input, language=language, purpose="tutor", owner=conversation.user_id)
+            reply = _from_material(refs, user_input) if refs else _UNAVAILABLE_LINE.format(lang=lang_name or "el idioma que estudias")
         # [Limpieza]: modelos pequeños a veces repiten el guion «Estudiante: … Tutor:» → se queda lo último del tutor
         text = _clean_reply(reply)
         # [Guarda de repetición]: respuesta casi igual a una anterior (≥ 75 %) → un reintento más creativo centrado solo en la pregunta
         # [Evasiva · 2026-10-23]: ante un tema real («los artículos a, an, the») el modelo volvía a saludar y a preguntar qué practicar → también se reintenta
         if not text or (previous and _repeats(text, previous)) or (not small_talk and _dodges(text)):
-            retry = await self._llm.generate(
+            retry, retry_reason = await self._generate(
+                route,
                 f"{studying}REFERENCIAS:\n{context_block}\n\nPregunta del estudiante: {user_input}\n"
                 "Explica ESTE tema con un ejemplo y su traducción; no saludes ni repitas frases anteriores.\nTutor:",
                 system=system, max_tokens=400, temperature=0.8,
             )
+            reason = reason or retry_reason
             text = _clean_reply(retry) or text or f"¡Muy bien! Escribe otra frase en {lang_name} sobre este tema."  # Último recurso: nunca un mensaje vacío
         text = _drop_same_fix(text, user_input)
         bye = _is_farewell(user_input)
-        if not bye and not must_rephrase and not small_talk and "?" not in text and language in _LANGUAGES and language != "es":
+        # [2026-11-25]: tras explicar una duda SIEMPRE se invita a seguir («¿Seguimos? Escríbeme otra frase…»), aunque el modelo haya cerrado con una pregunta
+        if not bye and not must_rephrase and not small_talk and (doubt or "?" not in text) and language in _LANGUAGES and language != "es" and not _CONTINUE_RE.search(text):
             text = f"{text}\n\n{_CONTINUE_LINE.format(lang=lang_name)}"
         text = _with_expectations(text, usage, lang_name, small_talk or doubt or bye, must_rephrase)
         sources = [Source("curriculum", d.id, d.topic, d.origin or None) for d in refs]  # RNF-35: fragmentos que respaldan la respuesta
-        return AgentReply(text, sources=sources, language_usage=usage)
+        return AgentReply(text, sources=sources, language_usage=usage, fallback_reason=reason)
+
+    async def _generate(self, route: Route, prompt: str, **kw: object) -> tuple[str, FallbackReason | None]:
+        """[Paso 4b]: recorre la ruta del ModelRouter (y la escalera por RAM) en modo estricto con el mecanismo único de respaldo.
+
+        Ningún modelo responde → el mismo texto de respaldo de siempre + el motivo. Una respuesta vacía la sigue tratando `reply`
+        (reintento con otro prompt), como antes.
+        """
+
+        async def attempt(model: str) -> str:
+            return await self._llm.generate(prompt, strict=True, model=model, **kw)  # type: ignore[arg-type]
+
+        result = await run_chain(route.chain, attempt, label="tutor", ram_fallbacks=route.ram_fallbacks)
+        if result.value is None:
+            return LLM_UNAVAILABLE_TEXT, result.reason
+        return result.value, result.reason
 
 
 _LEVELS = frozenset({"A1", "A2", "B1", "B2", "C1", "C2"})  # Niveles MCER válidos para filtrar el RAG
+_CONTINUE_RE = re.compile(r"¿Seguimos\?", re.I)  # El cierre determinista ya está → no se repite
+
+
+def _doubt_instruction(level: str | None, lang: str) -> str:
+    """Cómo explicar una duda según el nivel (2026-11-25). A1–A2: con traducción; B1+: sin traducción. | Función pura (testeada)."""
+    basic = (level or "A1").upper()[:1] == "A"
+    examples = (
+        f"3 ejemplos cortos y claros en {lang}, cada uno con su traducción al español entre paréntesis"
+        if basic
+        else f"3 ejemplos claros en {lang} (sin traducción)"
+    )
+    return (
+        f"explica el tema en español, sencillo: qué es y cómo se usa (forma afirmativa, negativa y pregunta si aplica), "
+        f"después {examples}. No hagas preguntas ni ejercicios al final.)"
+    )
+
+
+def _from_material(refs: list, user_input: str) -> str:
+    """Explicación determinista con los fragmentos aprobados del curso (máx. 3) cuando el LLM no responde. | Función pura (testeada)."""
+    topic = next((d.topic for d in refs if getattr(d, "topic", None)), None)
+    head = f"Te explico «{topic}» con el material del curso:" if topic else "Te lo explico con el material del curso:"
+    return head + "\n" + "\n".join(f"- {d.text.strip()}" for d in refs[:3])
 
 
 def _is_level(level: str | None) -> bool:

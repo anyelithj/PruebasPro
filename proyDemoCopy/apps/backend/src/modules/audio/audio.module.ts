@@ -26,5 +26,6 @@ import { AudioController } from './presentation/audio.controller';
     },
     { provide: SPEECH_SYNTHESIS, useClass: LanguageToolsSpeechAdapter },
   ],
+  exports: [GetAudioUseCase], // [2026-11-26 · RF-155]: Assessment reutiliza el audio TTS cacheado (Listening de la convocatoria)
 })
 export class AudioModule {}

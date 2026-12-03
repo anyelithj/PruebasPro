@@ -8,6 +8,7 @@ import { UserRepository } from './infrastructure/repositories/user.repository';
 import { UsersController } from './presentation/users.controller';
 import { ProfileController } from './presentation/profile.controller';
 import { GetProfileUseCase } from './application/use-cases/get-profile.use-case';
+import { AvatarUseCase } from './application/use-cases/avatar.use-case'; // [2026-11-25]: avatar con logros
 import { UpdateProfileUseCase } from './application/use-cases/update-profile.use-case';
 import { GetUserHistoryUseCase } from './application/use-cases/get-user-history.use-case';
 import { DeleteAccountUseCase } from './application/use-cases/delete-account.use-case';
@@ -32,6 +33,7 @@ const userRepositoryProvider = {
     userRepositoryProvider,
     CreateUserUseCase,
     GetProfileUseCase,
+    AvatarUseCase,
     UpdateProfileUseCase,
     GetUserHistoryUseCase,
     DeleteAccountUseCase,

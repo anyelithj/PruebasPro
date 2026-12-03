@@ -37,6 +37,9 @@ import { PromptCardComponent } from './prompt-card.component';
               <span [attr.lang]="games.session()!.language">{{ c!.forbidden!.join(' · ') }}</span>
             </p>
           </aula-prompt-card>
+        } @else if (storyWord(); as w) {
+          <!-- [Fix 2026-11-27 · Historia encadenada poco clara]: desde el inicio se ve la palabra que debe usar tu frase (luego, la que pide el agente) -->
+          <aula-prompt-card [text]="w" [language]="games.session()!.language" [caption]="tx.storyWord" />
         } @else if (c?.topic) {
           <aula-prompt-card
             [text]="c!.topic!"
@@ -61,8 +64,18 @@ export class AgentGameComponent {
   readonly d = input<string>();
   protected readonly intro = computed(() => this.i18n.t().games.descriptions[this.type()]);
 
-  // [begin]: el primer turno del agente son las instrucciones del juego (sin red)
+  // [storyWord · 2026-11-27]: palabra obligatoria del turno de la historia — la última que pidió el motor (`next_word`/`required`) o, al empezar, la 1.ª del vocabulario
+  // `computed` (Angular signals): se recalcula con cada turno | `[...].reverse().find` (JS): el turno más reciente con pista (copia: no muta la señal) | [Paradigma]: Funcional
+  protected readonly storyWord = computed((): string | null => {
+    if (this.type() !== 'chained_story') return null;
+    const hinted = [...this.agent.turns()].reverse().find((t) => typeof t.state?.['next_word'] === 'string' || typeof t.state?.['required'] === 'string');
+    const w = hinted?.state?.['next_word'] ?? hinted?.state?.['required'];
+    return typeof w === 'string' ? w : (this.games.session()?.content.vocabulary[0]?.term ?? null);
+  });
+
+  // [begin]: el primer turno del agente son las instrucciones del juego (sin red) · historia → ya incluye la primera palabra (2026-11-27)
   protected begin(): void {
-    this.agent.open(this.intro());
+    const w = this.storyWord();
+    this.agent.open(w ? `${this.intro()} ${this.i18n.fmt(this.i18n.t().games.nextWord, { word: w })}` : this.intro());
   }
 }

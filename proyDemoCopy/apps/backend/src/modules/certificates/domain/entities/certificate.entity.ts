@@ -5,6 +5,7 @@ import {
   Index,
   PrimaryGeneratedColumn,
 } from 'typeorm';
+import type { SkillBreakdown } from '../../../assessment/domain/events/level-certified.event'; // [2026-11-26]: desglose del certificado de nivel
 // [Entity Certificate · Sprints 2.7/7.8]: certificado de un curso completado — código público, hash SHA-256 del PDF y hash de la transacción de anclaje en Sepolia | [Patrón]: Entity (DDD) + State (issued → revoked) + Snapshot (nombre y curso del momento) | [Principio]: SRP + DRY (un solo dueño: tabla + PDF + anclaje) | [Tecnología]: TypeORM
 // [Privacidad]: la verificación pública solo expone código, nombre, curso, fecha y hashes (nunca email ni ids internos)
 
@@ -100,4 +101,16 @@ export class Certificate {
 
   @CreateDateColumn({ name: 'issued_at', type: 'timestamptz' })
   issuedAt!: Date;
+
+  // [2026-11-26 · RF-159]: convocatoria de nivel (4 destrezas) que lo otorgó · null en los demás certificados
+  @Column({ type: 'uuid', name: 'sitting_id', nullable: true })
+  sittingId!: string | null;
+
+  // [2026-11-26 · RF-159]: desglose por destreza (EAD, %, banda y calificación) → PDF, verificación pública y «Mis certificados»
+  @Column({ type: 'jsonb', nullable: true })
+  skills!: SkillBreakdown[] | null;
+
+  // [hours · 2026-11-26 · «Horas lectivas acreditadas»]: curso = su duración · nivel = horas de los cursos completados de ese nivel · null = sin dato
+  @Column({ type: 'smallint', nullable: true })
+  hours!: number | null;
 }

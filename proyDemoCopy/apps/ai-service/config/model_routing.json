@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "nota": "Tabla (tarea, idioma) -> principal + respaldos. Prioridad: tareas.<tarea>.idiomas.<idioma> > tareas.<tarea>.por_defecto > por_defecto. «base» = OLLAMA_MODEL. El LLM propio NO se escribe aquí: pasa a principal solo cuando el par está «aprobado» en config/languages.json (y entonces este principal queda como primer respaldo). Añadir respaldos por idioma solo con resultados de tests/evaluation/run_eval.py que los respalden. Tareas: correccion_redaccion, correccion_dialogo, tutor, traduccion, generacion_contenido, preguntas_examen, feedback.",
+  "por_defecto": { "principal": "base", "respaldos": [] },
+  "tareas": {}
+}

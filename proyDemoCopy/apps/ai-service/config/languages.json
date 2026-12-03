@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "nota": "Estado del LLM propio por (tarea, idioma): sin_entrenar | en_evaluacion | aprobado. Solo «aprobado» lo pone como principal; una tarea ausente = sin_entrenar. Pasar a «aprobado» solo con un reporte de tests/evaluation/run_eval.py que lo respalde para ese par. «evaluacion» = conjunto de evaluación por tarea. Las reglas deterministas viven en src/modules/own_llm/domain/rules/registry.py.",
+  "idiomas": {
+    "en": {
+      "llm_propio": {
+        "correccion_redaccion": "en_evaluacion",
+        "correccion_dialogo": "en_evaluacion"
+      },
+      "evaluacion": {
+        "correccion_dialogo": "tests/evaluation/corrector_eval.jsonl"
+      }
+    },
+    "fr": {},
+    "de": {},
+    "es": {},
+    "pt": {},
+    "zh": {},
+    "ru": {}
+  }
+}

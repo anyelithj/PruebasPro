@@ -76,3 +76,16 @@ describe("estrategia «Lectura»", () => {
     expect(res.warnings).toEqual([expect.stringMatching(/segundo plano/)]);
   });
 });
+
+// [2026-11-19]: duración estimada del TTS y formato mm:ss de la tabla de frases
+import { mmss, speechSeconds } from "@/lib/reading";
+describe("speechSeconds / mmss", () => {
+  it("≈ 2,5 palabras por segundo, mínimo 1 s", () => {
+    expect(speechSeconds("The global climate emergency has forced maritime supply chains to undergo structural transformation.")).toBe(5);
+    expect(speechSeconds("Hi")).toBe(1);
+  });
+  it("formatea minutos y segundos", () => {
+    expect(mmss(24)).toBe("00:24");
+    expect(mmss(75)).toBe("01:15");
+  });
+});

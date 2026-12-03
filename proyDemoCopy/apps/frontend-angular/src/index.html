@@ -20,6 +20,14 @@
         document.documentElement.classList.add(all.indexOf(t) >= 0 ? t : 'light');
       })();
     </script>
+    <!-- [Modo incrustado · 2026-11-18]: abierta dentro del modal «Editar» de Gestión (iframe) → <html data-embed>; globals.css oculta menú y barra superior -->
+    <script>
+      if (window.self !== window.top) {
+        document.documentElement.setAttribute('data-embed', '');
+        // «Cancelar»/«Volver» (Location.back) → cierra el modal en vez de retroceder la página de fondo (historial compartido con el iframe)
+        history.back = function () { parent.postMessage('aula:edit-close', location.origin); };
+      }
+    </script>
   </head>
   <body class="min-h-dvh bg-background text-foreground antialiased">
     <aula-root></aula-root>

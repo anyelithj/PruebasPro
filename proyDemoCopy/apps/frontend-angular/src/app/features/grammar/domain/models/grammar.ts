@@ -85,3 +85,14 @@ export interface TopicFilter {
   level?: string;
   mine?: boolean;
 }
+
+// [sentenceMode · 2026-11-23 · diseño 12]: modalidad de un ejemplo deducida de la ORACIÓN (no de la sección «Uso»/«Nota» donde se guardó)
+// `?`/`？` final → interrogativa · partícula negativa (en, es, fr, de, it, pt, ru, zh) → negativa · resto → afirmativa | Función pura (mismo criterio que grammarModeOf de Next.js)
+// ponytail: heurística por palabras; ampliar NEGATION si se añade un idioma
+export type SentenceMode = 'formula' | 'negative' | 'interrogative'; // 'formula' = afirmativa (mismo tono que la estructura afirmativa)
+const NEGATION = /n't(?!\p{L})|(?<!\p{L})(not|never|no|nicht|kein\p{L}*|non|não|ne|pas|jamais|nunca|не|нет)(?!\p{L})|[不没別别]/iu; // `\p{L}` + lookarounds: límite de palabra con tildes y cirílico
+export const sentenceMode = (text: string): SentenceMode =>
+  /[?？]\s*$/.test(text) ? 'interrogative' : NEGATION.test(text) ? 'negative' : 'formula';
+// [formulaParts]: «Sujeto + am / is / are + verbo con -ing» → piezas de la fórmula (una caja por término) | `split` con espacios alrededor del «+»
+export const formulaParts = (body: string): string[] =>
+  body.split(/\s\+\s/).map((t) => t.trim()).filter(Boolean);

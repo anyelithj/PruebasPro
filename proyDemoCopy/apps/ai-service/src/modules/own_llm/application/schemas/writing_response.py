@@ -7,6 +7,7 @@
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from src.shared.domain.fallback import FallbackReason
 from src.modules.own_llm.domain.writing_finding import WritingFinding  # [2026-10-28]: ErrorFinding (DRY con Grading) + categoría «Mayúsculas»
 
 
@@ -31,7 +32,8 @@ class WritingResponse(CorrectionDraft):
     """Corrección + trazabilidad (qué modelo respondió y si se usó el respaldo)."""
 
     model_used: str = Field(..., description="Modelo de Ollama que produjo la corrección")
-    fallback_used: bool = Field(..., description="True si el LLM propio falló y respondió el modelo base")
+    fallback_used: bool = Field(..., description="True si no respondió el principal de la ruta (respaldo o solo reglas)")
+    motivo_respaldo: FallbackReason | None = Field(default=None, description="[Paso 4]: por qué se dejó el principal; null si no hubo respaldo")
     latency_ms: int = Field(..., ge=0)
     # [Especificación]: el contenido de IA nunca se presenta como verificado
     flags: list[str] = Field(default_factory=lambda: ["REQUIERE_REVISION"])

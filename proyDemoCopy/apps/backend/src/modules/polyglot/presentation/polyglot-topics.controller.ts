@@ -25,6 +25,7 @@ import { actorOf } from '../../music/presentation/songs.controller';
 import { Role } from '../../users/domain/value-objects/role.vo';
 import {
   PolyglotDraftBody,
+  PolyglotSuggestBody,
   PolyglotTopicBody,
   UpdatePolyglotTopicBody,
 } from '../application/dtos/polyglot.dto';
@@ -100,6 +101,15 @@ export class PolyglotTopicsController {
   @ApiOperation({ summary: 'Archivar el tema (borrado lógico)' })
   archiveOne(@Param('id', ParseUUIDPipe) id: string) {
     return this.topics.archive(id);
+  }
+
+  // [2026-11-27]: «Regenerar» de una fila del editor → un concepto sugerido por la IA, sin guardarlo (`@Roles` NestJS: solo personal docente)
+  @Post('suggest')
+  @Roles(Role.TEACHER, Role.ADMIN)
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Sugerir UN concepto del tema con IA (no se guarda)' })
+  suggestOne(@Body() body: PolyglotSuggestBody) {
+    return this.draft.suggest(body);
   }
 
   @Post(':id/draft')

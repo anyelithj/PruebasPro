@@ -25,7 +25,8 @@ from src.modules.language_tools.application.use_cases.translate_text import (
 from src.modules.language_tools.domain.interfaces.phonetizer import Phonetizer
 from src.modules.language_tools.domain.interfaces.speech_synthesizer import SpeechUnavailableError
 from src.modules.language_tools.domain.language_voices import ipa_voices
-from src.shared.clients.llm_json import generate_json
+from src.modules.model_router.application.fallback_chain import run_chain
+from src.shared.clients.llm_json import generate_json_strict
 from src.shared.domain.text_norm import norm
 
 logger = logging.getLogger("ai-service.enrich-lines")  # `logging.getLogger` (stdlib): logger con nombre → filtrable en los logs
@@ -120,8 +121,15 @@ class EnrichLinesUseCase:
         about = f"Contexto de la conversación (NO lo traduzcas):\n{context.strip()}\n\n" if context.strip() else ""  # [2026-11-13]: sentido, no palabra por palabra
         prompt = f"{about}Traduce del {LANGUAGE_NAMES.get(language, language)} al español:\n{json.dumps(lines, ensure_ascii=False)}"
         system = system_with_glossary(_BATCH_SYSTEM, lines, language)
-        data = await generate_json(self._translate.llm, prompt, system=system, max_tokens=60 + 40 * len(lines), temperature=0.1)
-        items = _batch_items(data, lines)
+        # [Paso 4b]: misma ruta (traduccion, idioma) y mismo mecanismo de respaldo; si ningún modelo da un JSON → línea a línea (como antes)
+        route = self._translate.route(language)
+        result = await run_chain(
+            route.chain,
+            lambda m: generate_json_strict(self._translate.llm, prompt, system=system, model=m, max_tokens=60 + 40 * len(lines), temperature=0.1),
+            label="traducción por lotes",
+            ram_fallbacks=route.ram_fallbacks,
+        )
+        items = _batch_items(result.value, lines)
         if items is not None:
             out = [self._translate.accept(line, raw, language) for line, raw in zip(lines, items, strict=True)]
         return out

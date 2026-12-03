@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
+import { CARD_SIZES, Pagination } from "@/components/shared/Pagination"; // [2026-11-25]: paginador común
+import { cardSize } from "@/components/shared/page-size";
 import { RememberReturn } from "@/components/shared/RememberReturn"; // [2026-10-23 · 4.º pase]: el «Volver» de los formularios regresa a esta pestaña/filtros
-import Link from "next/link";
 import { listCourses } from "@/lib/courses-api";
 import type { CourseChip } from "@/components/courses/CourseFilter";
 import { FilterPanel } from "@/components/admin/FilterPanel"; // [2026-11-11]: MISMO panel que Gestión → Cursos
@@ -30,6 +31,7 @@ interface SearchParams {
   level?: string; // [2026-11-11]: nivel MCER
   search?: string; // Texto libre
   page?: string; // Página (1-based)
+  size?: string; // [2026-11-25]: tarjetas por página (CARD_SIZES)
 }
 
 // [Type guard runtime]: valida el chip contra el SSOT de idiomas | `value is CourseChip` (TS) estrecha el tipo | [Principio]: Type-Safe
@@ -58,7 +60,7 @@ export default async function CoursesPage(props: {
     category: level as CourseFilterInput["category"], // NestJS llama «category» al nivel MCER (igual que Gestión → Cursos)
     search: search || undefined,
     page,
-    limit: 24,
+    limit: cardSize(sp.size), // [2026-11-25 · pedido del usuario]: 12/24/48 tarjetas por página («Mostrar [12 ▾]», como Gestión)
   };
 
   let data; // `let` (JS): se asigna dentro del try
@@ -113,7 +115,7 @@ export default async function CoursesPage(props: {
         hidden={{ language: activeLanguage }}
         search={{ value: search, placeholder: t.searchPlaceholder }}
         selects={[{ name: "level", label: "Nivel", value: level, all: "Todos", options: CEFR_LEVELS.map((l) => ({ value: l, label: l })) }]}
-        chips={<LanguageChips active={activeLanguage} hrefFor={(language) => ({ pathname: "/courses", query: Object.fromEntries(Object.entries({ search, level, language }).filter(([, v]) => v)) as Record<string, string> })} names={dict.languageNames} allLabel={t.all} label="Idioma" />}
+        chips={<LanguageChips fill active={activeLanguage} hrefFor={(language) => ({ pathname: "/courses", query: Object.fromEntries(Object.entries({ search, level, language }).filter(([, v]) => v)) as Record<string, string> })} names={dict.languageNames} allLabel={t.all} label="Idioma" />}
       />
 
       {/* [Grid]: componente presentacional; recibe datos ya resueltos en el servidor */}
@@ -122,21 +124,8 @@ export default async function CoursesPage(props: {
         emptyMessage={search ? fmt(t.noResults, { q: search }) : t.empty}
       />
 
-      {/* [Paginación]: enlaces reales (<a>) → navegables sin JS y accesibles */}
-      {totalPages > 1 && (
-        <nav className="flex items-center justify-center gap-2 mt-8" aria-label={t.pagination}>
-          {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
-            <Link
-              key={p}
-              href={{ pathname: "/courses", query: Object.fromEntries(Object.entries({ search, level, language: activeLanguage, page: String(p) }).filter(([, v]) => v)) as Record<string, string> }}
-              aria-current={p === data.page ? "page" : undefined}
-              className={p === data.page ? "btn btn-primary btn-sm min-w-9" : "btn btn-outline btn-sm min-w-9"} // [Sistema de diseño]: misma paginación en toda la app
-            >
-              {p}
-            </Link>
-          ))}
-        </nav>
-      )}
+      {/* [Paginación · 2026-11-25 · pedido del usuario]: MISMO paginador de las tablas de Gestión («Mostrar [12 ▾] de N cursos registrados · Anterior · 1 2 … · Siguiente») */}
+      <Pagination page={data.page} pages={totalPages} total={data.total} size={data.limit} pathname="/courses" query={{ search, level, language: activeLanguage, size: sp.size }} label={t.pagination} noun="cursos registrados" sizes={CARD_SIZES} always />
     </div>
   );
 }

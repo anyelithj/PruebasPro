@@ -1,6 +1,6 @@
 import { ResourceBackLink } from "@/components/curriculum/ResourceBackLink"; // «Volver a pronunciación / vocabulario…» → listado
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { listCurriculum } from "@/lib/curriculum-api";
 import { getCurrentUserPayload } from "@/lib/auth";
 import { Role } from "@/lib/constants";
@@ -18,7 +18,8 @@ export default async function EditTopicPage(props: { searchParams: Promise<{ top
   const kind = KINDS.includes(sp.kind as CurriculumItemKind) ? (sp.kind as CurriculumItemKind) : undefined;
   if (!sp.topic || !kind) notFound(); // `notFound()` (Next.js): sin tema o tipo no hay nada que editar
   const { data: items } = await listCurriculum({ topic: sp.topic, language: sp.language, level: sp.level, kind, limit: 100 });
-  if (!items.length) notFound();
+  // [2026-11-25 · «en editar sale 404»]: tema SIN elementos (p. ej. un fonema del alfabeto aún sin fichas) → alta con el tema ya elegido, no 404
+  if (!items.length) redirect(`/admin/curriculum/new?${new URLSearchParams({ kind, topic: sp.topic, ...(sp.language ? { language: sp.language } : {}) })}`);
 
   return (
     <div className="w-full space-y-5 py-4">

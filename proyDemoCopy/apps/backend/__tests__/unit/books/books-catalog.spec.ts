@@ -11,6 +11,7 @@ import {
 import {
   fetchWithRetry,
   GutendexAdapter,
+  toCatalogBook,
 } from '../../../src/modules/books/infrastructure/gutendex.adapter';
 // [Spec Catálogo de libros · RF-145 · 2026-11-14]: filtro de autores (Colombia, vida + 80), idioma, texto plano, reintentos y caché
 // Gutendex SIEMPRE simulado (fetch falso) → ninguna prueba llama a la API real | Datos de prueba inventados y cortos (sin textos de libros)
@@ -46,6 +47,7 @@ const gutendexBook = (id: number, death: number | null, lang = 'en') => ({
     'application/zip': 'https://x/z.zip',
   },
   download_count: 1,
+  copyright: false,
 });
 
 describe('dominio · filtro de dominio público y de idioma', () => {
@@ -130,6 +132,14 @@ describe('integración · SearchBooksUseCase + GutendexAdapter (Gutendex simulad
       findOne: jest.fn(({ where: { id } }: { where: { id: number } }) =>
         Promise.resolve(rows.get(id) ?? null),
       ),
+      // [2026-11-23]: respaldo sin red → filtra por género guardado (el resto del `where` lo resuelve PostgreSQL)
+      find: jest.fn(({ where }: { where: { genre?: string } }) =>
+        Promise.resolve(
+          [...rows.values()].filter(
+            (b) => !where.genre || b.genre === where.genre,
+          ),
+        ),
+      ),
     };
     const uc = new SearchBooksUseCase(
       new GutendexAdapter(config),
@@ -171,6 +181,32 @@ describe('integración · SearchBooksUseCase + GutendexAdapter (Gutendex simulad
     await uc.search({ search: ' kafka ', language: 'de', page: 1 }, now); // misma clave normalizada
     expect(f).toHaveBeenCalledTimes(1);
     expect(repo.save).toHaveBeenCalledTimes(1);
+  });
+
+  // [2026-11-23]: Gutendex caído → libros guardados en BD con ese género (sin error 503) y sin cachear en Redis
+  it('sin red: responde con los libros de la BD filtrados por género', async () => {
+    const { uc, rows, cache } = setup();
+    rows.set(10, {
+      ...toCatalogBook(gutendexBook(10, 1890, 'en')),
+      genre: 'tale',
+    });
+    rows.set(11, {
+      ...toCatalogBook(gutendexBook(11, 1890, 'en')),
+      genre: 'poetry',
+    });
+    jest
+      .spyOn(global, 'fetch')
+      .mockRejectedValue(new Error('The operation was aborted due to timeout'));
+    jest.spyOn(global, 'setTimeout').mockImplementation(((fn: () => void) => {
+      fn();
+      return { unref: () => undefined };
+    }) as never); // Sin esperas reales
+    const r = await uc.search(
+      { language: 'en', genre: 'tale', page: 1 },
+      new Date('2026-11-23'),
+    );
+    expect(r.books.map((b) => b.id)).toEqual([10]);
+    expect(cache.set).not.toHaveBeenCalled();
   });
 
   // [2026-11-17]: género → `topic` de Gutendex (novela = fiction, cuento = short stories…)

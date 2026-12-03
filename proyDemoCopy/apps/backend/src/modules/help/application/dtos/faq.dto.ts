@@ -11,6 +11,8 @@ import {
 import {
   HELP_LOCALES,
   HELP_ROLES,
+  FAQ_STATUSES,
+  type FaqStatus,
   type HelpLocale,
   type HelpRole,
 } from '../../domain/entities/faq.entity';
@@ -29,7 +31,10 @@ export class CreateFaqDto {
   @IsOptional() @Matches(/^[a-z0-9-]{2,80}$/) manualSlug?: string;
 }
 
-export class UpdateFaqDto extends PartialType(CreateFaqDto) {}
+// [2026-11-22 · Gestión → Soporte y Guía]: `status` → el ADMIN puede restaurar (published) o archivar desde la fila | `@IsIn` (class-validator): solo los estados del dominio
+export class UpdateFaqDto extends PartialType(CreateFaqDto) {
+  @IsOptional() @IsIn(FAQ_STATUSES) status?: FaqStatus;
+}
 
 export class ListFaqsQuery {
   @IsOptional() @Transform(trim) @IsString() @MaxLength(100) q?: string;

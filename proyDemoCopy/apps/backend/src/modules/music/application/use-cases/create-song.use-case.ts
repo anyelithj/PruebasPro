@@ -11,6 +11,7 @@ export interface SongInput {
   title: string;
   artist?: string;
   language: string;
+  genre?: string; // [2026-11-26]: género musical (validado en el DTO)
   level?: string; // [2026-11-16 · RF-148]: opcional → lo estima ReplaceSongLines a partir de la letra
   license: License;
 }
@@ -33,6 +34,7 @@ export class CreateSongUseCase {
       this.songs.create({
         ...input,
         level: input.level ?? null,
+        genre: (input.genre ?? null) as Song['genre'],
         artist: input.artist ?? '',
         status: 'draft',
         reviewNote: '',

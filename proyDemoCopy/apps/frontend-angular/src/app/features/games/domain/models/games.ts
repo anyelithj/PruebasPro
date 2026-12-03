@@ -209,6 +209,12 @@ export const maskGap = (line: Line): string =>
       )
     : line.text;
 // [shuffle]: Fisher–Yates sin mutar la entrada (memory y bingo) | `rand` inyectable → pruebas deterministas
+// [Tableros cuadrados · 2026-11-27 · «las cartas deben formar un cuadrado»]: bingo usa n×n casillas y parejas usa 2·p cartas = n×n
+// → se recorta el vocabulario al mayor cuadrado que cabe (el orden no cambia: `entryIndex` sigue siendo válido) | Funciones puras | [Paradigma]: Funcional
+export const bingoSize = (n: number): number => (n >= 4 ? Math.floor(Math.sqrt(n)) ** 2 : n); // 4 · 9 · 16 · 25 (`**` ES2016: potencia)
+export const memoryPairs = (n: number): number => [32, 18, 8, 2].find((p) => p <= n) ?? n; // 2 p = 64 · 36 · 16 · 4 cartas (8×8, 6×6, 4×4, 2×2)
+export const gridSide = (cells: number): number => Math.max(1, Math.round(Math.sqrt(cells))); // Columnas del tablero cuadrado
+
 export const shuffle = <T>(items: readonly T[], rand: () => number = Math.random): T[] => {
   const a = [...items];
   for (let i = a.length - 1; i > 0; i--) {

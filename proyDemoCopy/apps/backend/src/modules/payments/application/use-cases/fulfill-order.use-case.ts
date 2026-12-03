@@ -42,10 +42,9 @@ export class FulfillOrderUseCase {
     await this.notify.execute({
       userId: order.userId,
       type: NotificationType.SYSTEM,
-      title: 'Pago confirmado',
-      body: `Pago con ${via}: ya tienes acceso a ${order.items.map((i) => `«${i.title}»`).join(', ')}.`,
+      event: 'payment.confirmed', // [2026-11-26]: plantilla y correo según Gestión → Notificaciones automáticas (por defecto con correo)
+      vars: { via, courses: order.items.map((i) => `«${i.title}»`).join(', ') },
       href: '/courses',
-      email: true, // [Sprint 7.15]: el comprobante también llega por correo
     });
     return true;
   }

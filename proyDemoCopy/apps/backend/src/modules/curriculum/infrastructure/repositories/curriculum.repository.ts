@@ -249,6 +249,11 @@ export class CurriculumRepository
         "(array_agg(i.content->>'emoji') FILTER (WHERE COALESCE(i.content->>'emoji', '') <> ''))[1]",
         'emoji',
       ) // `->>` (JSONB): texto del campo
+      // [2026-11-23 · diseño 38]: primera imagen (data URL ≤ 256 px) del tema → portada de la tarjeta con imagen
+      .addSelect(
+        "(array_agg(i.content->>'image') FILTER (WHERE COALESCE(i.content->>'image', '') <> ''))[1]",
+        'image',
+      )
       .groupBy('i.topic')
       .addGroupBy('i.language')
       .addGroupBy('i.level')
@@ -263,6 +268,7 @@ export class CurriculumRepository
       count: Number(r.count),
       approved: Number(r.approved),
       emoji: r.emoji ?? null,
+      image: r.image ?? null,
     }));
   }
 

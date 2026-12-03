@@ -74,6 +74,10 @@ class Settings(BaseSettings):
     ollama_corrector_model: str = "aula-corrector"
     own_llm_timeout_s: float = 120.0  # Un 8B en CPU puede tardar en cargar la primera vez
     own_llm_model_card_path: str = "./data/own_llm/model_card.json"  # Lo escribe tests/evaluation/run_eval.py
+    # [Enrutador · Paso 1]: estado del LLM propio, reglas y evaluación de los 7 idiomas (src/shared/config/languages_config.py)
+    languages_config_path: str = "./config/languages.json"
+    # [Enrutador · Paso 2]: tabla (tarea, idioma) → principal + respaldos (src/modules/model_router)
+    routing_config_path: str = "./config/model_routing.json"
 
     # ===== CORS =====
     cors_origins: str = "http://localhost:7000,http://localhost:4000"
@@ -95,6 +99,11 @@ class Settings(BaseSettings):
     def cors_origins_list(self) -> list[str]:
         """Parsea string CSV → lista. [Principio]: SRP."""
         return [o.strip() for o in self.cors_origins.split(",") if o.strip()]
+
+    @property
+    def ollama_fallback_list(self) -> tuple[str, ...]:
+        """Escalera por falta de RAM (OLLAMA_FALLBACK_MODELS) sin el modelo base. [Principio]: DRY (OllamaClient y ModelRouter)."""
+        return tuple(m.strip() for m in self.ollama_fallback_models.split(",") if m.strip() and m.strip() != self.ollama_model)
 
     @property
     def is_production(self) -> bool:

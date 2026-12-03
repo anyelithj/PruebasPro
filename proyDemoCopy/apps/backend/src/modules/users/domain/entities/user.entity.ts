@@ -95,10 +95,30 @@ export class User {
   @Column({ type: 'boolean', default: false, name: 'two_factor_enabled' })
   twoFactorEnabled!: boolean;
 
+  // [Avatar · 2026-11-25]: configuración del avatar del perfil (piel, ojos, pelo, ropa, accesorio) | `jsonb` (PostgreSQL) · null = avatar por defecto
+  @Column({ type: 'jsonb', nullable: true, name: 'avatar_config' })
+  avatarConfig?: AvatarConfig | null;
+
+  // [Foto de perfil · 2026-11-26 · pedido del usuario]: data URL (JPEG/PNG/WebP ≤ 300 kB, recortada en el navegador) | `text` (PostgreSQL)
+  // [Privacidad]: columna aparte de avatar_config → el ranking y la verificación pública (que leen avatar_config) nunca la exponen
+  @Column({ type: 'text', nullable: true, name: 'profile_photo' })
+  profilePhoto?: string | null;
+
   // [Timestamps auditables]: TypeORM los gestiona automáticamente
   @CreateDateColumn({ name: 'created_at' })
   createdAt!: Date;
 
   @UpdateDateColumn({ name: 'updated_at' })
   updatedAt!: Date;
+}
+
+// [AvatarConfig · 2026-11-25]: forma del avatar guardado (la valida UpdateAvatarDto con class-validator) | `export interface` (TS)
+export interface AvatarConfig {
+  skinColor: string;
+  eyeColor: string;
+  hairColor: string;
+  clothesColor: string;
+  accessory: string;
+  profilePicture?: 'initials' | 'avatar' | 'photo'; // [2026-11-26]: qué se muestra como foto del perfil (iniciales, avatar o foto subida)
+  showOnCredential?: boolean; // [2026-11-25]: el alumno decide si su avatar sale en la verificación pública de sus certificados
 }

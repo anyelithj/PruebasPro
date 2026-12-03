@@ -13,4 +13,6 @@ export abstract class AssistantRepository {
   // [editMessage]: el servidor trunca lo posterior y el tutor responde de nuevo → conversación completa actualizada
   abstract editMessage(id: string, messageId: string, content: string): Observable<ConversationDetail>;
   abstract deleteMessage(id: string, messageId: string): Observable<ConversationDetail>;
+  // [estimateLevel · 2026-11-25]: nivel MCER estimado de lo que escribe el alumno (POST /ai/own-llm/level, sin LLM) → el selector «Nivel» se ajusta solo
+  abstract estimateLevel(text: string, language: string): Observable<string>;
 }

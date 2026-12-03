@@ -11,6 +11,7 @@ import { LanguagePickerComponent } from '../components/language-picker.component
 import { PolyglotCardsComponent } from '../components/polyglot-cards.component';
 import { PolyglotTableComponent } from '../components/polyglot-table.component';
 import { PolyglotTopicPickerComponent } from '../components/polyglot-topic-picker.component';
+import { TOPIC_CATEGORIES } from '../../domain/models/polyglot'; // [2026-11-27]: opciones del filtro «Tipo»
 // [PolyglotPage · Presentación · Sprint 10.7 · RF-129 a RF-131, RF-138]: /poliglota — elegir tema e idiomas (y su orden), ver la tabla con imagen, término, IPA y sonido (tarjetas en móviles) y guardar la comparación | [Patrón]: Container (smart) + Facade | [Principio]: SRP + responsive + accesibilidad | [Paradigma]: Declarativo + Reactivo
 // [Jerarquía visual]: 1) tema (panel de filtros) · 2) idiomas · 3) tabla, que ocupa el ancho
 // [2026-11-14]: sin «Guardar comparación» ni «Mis comparaciones» (las comparaciones se crean en Gestión → Actividades → Poliglota) y sin
@@ -65,6 +66,16 @@ import { PolyglotTopicPickerComponent } from '../components/polyglot-topic-picke
                     <option value="">{{ i18n.t().common.filters.all }}</option>
                     @for (l of levels; track l) {
                       <option [value]="l" [selected]="l === level()">{{ l }}</option>
+                    }
+                  </select>
+                </label>
+                <!-- [2026-11-27 · pedido del usuario «Poliglota se puede filtrar por vocabulario, gramática, frase»]: «Tipo» = categoría del tema (BD) → solo sus temas -->
+                <label class="filter-field">
+                  {{ i18n.t().common.filters.type }}
+                  <select class="control" [value]="category()" (change)="category.set($any($event.target).value)">
+                    <option value="">{{ i18n.t().common.filters.all }}</option>
+                    @for (c of categories(); track c) {
+                      <option [value]="c" [selected]="c === category()">{{ tx.categories[c] }}</option>
                     }
                   </select>
                 </label>
@@ -153,7 +164,14 @@ export default class PolyglotPage {
   // [visibleTopics]: `computed` → temas del nivel elegido; un tema sin niveles vale para todos | [Paradigma]: Reactivo + Funcional
   protected readonly visibleTopics = computed(() => {
     const lv = this.level();
-    return (this.p.topics.data() ?? []).filter((t) => !lv || !t.levels.length || t.levels.includes(lv));
+    const cat = this.category(); // [2026-11-27]: «Tipo» (números cuentan como vocabulario, igual que el selector de temas)
+    return (this.p.topics.data() ?? []).filter((t) => (!lv || !t.levels.length || t.levels.includes(lv)) && (!cat || (t.category === 'numbers' ? 'vocabulary' : t.category) === cat));
+  });
+  // [Tipo · 2026-11-27]: categoría elegida ('' = todas) · opciones = categorías que TIENEN temas (BD), sin inventar | `signal`/`computed` (Angular)
+  protected readonly category = signal('');
+  protected readonly categories = computed(() => {
+    const used = new Set((this.p.topics.data() ?? []).map((t) => (t.category === 'numbers' ? 'vocabulary' : t.category)));
+    return TOPIC_CATEGORIES.filter((c) => (used as Set<string>).has(c));
   });
 
   constructor() {
@@ -169,6 +187,7 @@ export default class PolyglotPage {
 
   // [clearFilters · «Limpiar»]: vuelve al primer tema y al orden de idiomas por defecto (lo que se ve al entrar)
   protected clearFilters(): void {
+    this.category.set(''); // [2026-11-27]: «Limpiar» también quita el «Tipo»
     const first = this.p.topics.data()?.[0];
     this.p.restoreOrder();
     if (first) this.p.selectTopic(first.id);

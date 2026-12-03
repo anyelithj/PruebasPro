@@ -39,7 +39,7 @@ import { WordDictionaryComponent } from '@shared/ui/organisms/word-lookup/word-d
       <aula-busy-overlay />
     } @else if (session.isAuthenticated()) {
       <!-- [PortalFrame]: rejilla igual a la de Next.js; contraído, la columna pasa de 260px al riel de 72px -->
-      <div class="min-h-screen bg-background motion-safe:transition-[grid-template-columns] lg:grid" [class]="menu.collapsed() ? 'lg:grid-cols-[72px_1fr]' : 'lg:grid-cols-[260px_1fr]'">
+      <div data-portal-frame class="min-h-screen bg-background motion-safe:transition-[grid-template-columns] lg:grid" [class]="menu.collapsed() ? 'lg:grid-cols-[72px_1fr]' : 'lg:grid-cols-[260px_1fr]'">
         <aula-portal-sidebar />
         <main id="main-content" tabindex="-1" class="flex min-w-0 flex-col px-4 pb-10 outline-none md:px-8">
           <aula-portal-topbar>

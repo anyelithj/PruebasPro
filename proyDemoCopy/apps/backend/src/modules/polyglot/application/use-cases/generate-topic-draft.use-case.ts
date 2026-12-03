@@ -6,7 +6,8 @@ import {
   POLYGLOT_DRAFT,
   type PolyglotDraftPort,
 } from '../../domain/interfaces/polyglot-draft.interface';
-import type { PolyglotDraftBody } from '../dtos/polyglot.dto';
+import type { PolyglotDraftBody, PolyglotSuggestBody } from '../dtos/polyglot.dto';
+import type { DraftConcept } from '../../domain/interfaces/polyglot-draft.interface';
 import { AddConceptUseCase } from './add-concept.use-case';
 import {
   POLYGLOT_TOPICS,
@@ -48,6 +49,7 @@ export class GenerateTopicDraftUseCase {
       kind: body.kind ?? 'word',
       count: body.count ?? 8,
       exclude: existing.map((c) => c.gloss).filter(Boolean),
+      languages: body.languages,
     });
     let added = 0;
     for (const d of concepts) {
@@ -71,5 +73,14 @@ export class GenerateTopicDraftUseCase {
     if (topic.status === 'published' && added)
       await this.topics.update(topic.id, { status: 'draft' });
     return { added, model };
+  }
+
+  // [suggest · 2026-11-27 · pedido del usuario «icono refrescar para que la IA cambie ese ítem»]: UN concepto nuevo del tema SIN guardarlo
+  //   (mismo puerto, prompt y filtros que `execute`) → el editor reemplaza la fila y el docente lo guarda | [Patrón]: Query (sin efectos) | [Principio]: DRY + verificación humana
+  // [2026-11-28 · «ver lo generado antes de enviarlo al borrador»]: `count` conceptos (máx. 10) SIN guardar → el formulario de alta los muestra para revisarlos
+  //   y «Crear» los guarda como borrador | `concept` se mantiene (botón «Regenerar con IA» del editor) | [Principio]: OCP (campo nuevo, contrato anterior intacto)
+  async suggest(body: PolyglotSuggestBody): Promise<{ concept: DraftConcept | null; concepts: DraftConcept[]; model: string }> {
+    const { concepts, model } = await this.draft.draft({ topic: body.title, kind: body.kind ?? 'word', count: body.count ?? 1, exclude: body.exclude ?? [], languages: body.languages });
+    return { concept: concepts[0] ?? null, concepts, model };
   }
 }

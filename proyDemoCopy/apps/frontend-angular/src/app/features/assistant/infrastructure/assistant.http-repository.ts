@@ -21,9 +21,15 @@ import {
 @Injectable()
 export class AssistantHttpRepository extends AssistantRepository {
   private readonly http = inject(HttpClient);
-  private readonly base = `${inject(API_URL)}/ai/assistant`;
+  private readonly api = inject(API_URL);
+  private readonly base = `${this.api}/ai/assistant`;
   private readonly conv = (id: string) => `${this.base}/conversations/${encodeURIComponent(id)}`;
   private readonly detail = map((r: unknown) => ConversationDetailSchema.parse(r));
+
+  // [estimateLevel · 2026-11-25]: clasificador MCER rápido (indicadores deterministas) | `map` (RxJS): solo el nivel
+  estimateLevel(text: string, language: string): Observable<string> {
+    return this.http.post<{ level: string }>(`${this.api}/ai/own-llm/level`, { text, language }).pipe(map((r) => r.level));
+  }
 
   stream(input: ChatInput): Observable<ChatChunk> {
     const body = ChatInputSchema.parse(input); // [Fail Fast]: nunca se envía un mensaje vacío

@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
-import { getLeaderboard, getUserStats, listQuizzes } from "@/lib/quiz-api";
+import { getLeaderboard } from "@/lib/quiz-api";
+import { listJobs } from "@/lib/jobs-api"; // [2026-11-19]: panel de tareas automáticas (CRON) del diseño 02
+import { getDashboardOverview, OVERVIEW_WINDOWS } from "@/lib/reports-api"; // [2026-11-19]: KPIs, actividad, MCER, usuarios y pendientes desde NestJS
 import { ReportsClient } from "./ReportsClient";
 import { AnalyticsFilters } from "@/components/portal/AnalyticsFilters";
 import { parsePeriod } from "@/lib/period";
 import { AngularElements } from "@/components/shared/AngularElements"; // [Sprint 6.4]: <aula-exportar> del remoto Angular
-// [Página Admin Reportes]: agregados sistema | [Patrón]: Container (RSC) + Presentational (Client) | [Principio]: SRP
+// [Página Admin Reportes]: panel institucional (diseño docs/02_dashboard) — todo renderizado desde la BD | [Patrón]: Container (RSC) + Presentational (Client) + Aggregator | [Principio]: SRP
+// [2026-11-19]: el contenido cambia al diseño 02 (KPIs, actividad semanal, distribución MCER, últimos usuarios, pendientes, top 5 y CRON); el navbar y el menú lateral no se tocan
 
 export const metadata: Metadata = {
   title: "Reportes",
@@ -19,36 +22,28 @@ export default async function AdminReportsPage(props: {
 }) {
   const sp = await props.searchParams;
   const months = parsePeriod(sp.period);
+  // [Ventana de actividad]: ?days=7|30|90 (lista blanca) · cualquier otro valor → 7
+  const days = OVERVIEW_WINDOWS.find((w) => String(w) === sp.days) ?? 7;
 
-  // [Server-side fetch paralelo]: 3 fuentes de datos agregadas; leaderboard filtrado por periodo | [Patrón]: Aggregator
-  const [usersStats, leaderboardRes, quizzesRes] = await Promise.allSettled([
-    getUserStats(),
-    getLeaderboard(20, { months }),
-    listQuizzes({ limit: 100 }),
+  // [Server-side fetch paralelo]: `Promise.allSettled` (ES2020) → si una fuente falla, las demás se pintan igual | [Patrón]: Aggregator
+  const [overviewRes, leaderboardRes, jobsRes] = await Promise.allSettled([
+    getDashboardOverview(days),
+    getLeaderboard(5, { months }),
+    listJobs(),
   ]);
 
-  const userStats =
-    usersStats.status === "fulfilled" ? usersStats.value : { total: 0, byRole: {} };
-  const leaderboard =
-    leaderboardRes.status === "fulfilled" ? leaderboardRes.value.entries : [];
-  const quizzes =
-    quizzesRes.status === "fulfilled" ? quizzesRes.value.data : [];
-
   const errors: string[] = [];
-  if (usersStats.status === "rejected")
-    errors.push(`Usuarios: ${usersStats.reason instanceof Error ? usersStats.reason.message : "error"}`);
-  if (leaderboardRes.status === "rejected")
-    errors.push(`Leaderboard: ${leaderboardRes.reason instanceof Error ? leaderboardRes.reason.message : "error"}`);
-  if (quizzesRes.status === "rejected")
-    errors.push(`Quizzes: ${quizzesRes.reason instanceof Error ? quizzesRes.reason.message : "error"}`);
+  const why = (r: PromiseRejectedResult) => (r.reason instanceof Error ? r.reason.message : "error");
+  if (overviewRes.status === "rejected") errors.push(`Resumen: ${why(overviewRes)}`);
+  if (leaderboardRes.status === "rejected") errors.push(`Ranking: ${why(leaderboardRes)}`);
+  if (jobsRes.status === "rejected") errors.push(`Tareas automáticas: ${why(jobsRes)}`);
 
   return (
     <div className="w-full space-y-5 py-4">
-      {/* [2026-10-23 · 4.º pase]: la barra de filtros va DEBAJO del título (antes a su altura, a la derecha) → misma jerarquía que Recursos | [Semántica]: <header> = título + subtítulo; la barra es un <div> de herramientas */}
       <header>
         <h1 className="title-page">Reportes</h1>
         <p className="mt-1 text-muted-foreground">
-          Métricas agregadas del sistema: usuarios, quizzes y desempeño.
+          Métricas institucionales en tiempo real, rendimiento curricular MCER y operaciones pedagógicas activas.
         </p>
       </header>
       <div className="flex flex-wrap items-center gap-3">
@@ -63,19 +58,21 @@ export default async function AdminReportsPage(props: {
 
       {errors.length > 0 && (
         <div role="alert" className="rounded-lg border border-tone-warning-line bg-tone-warning-soft px-4 py-3 text-sm">
-          <p className="font-semibold mb-1">Algunos reportes no se cargaron:</p>
-          <ul className="list-disc list-inside">
-            {errors.map((e, i) => (
-              <li key={i}>{e}</li>
+          <p className="mb-1 font-semibold">Algunos reportes no se cargaron:</p>
+          <ul className="list-inside list-disc">
+            {errors.map((e) => (
+              <li key={e}>{e}</li>
             ))}
           </ul>
         </div>
       )}
 
       <ReportsClient
-        userStats={userStats}
-        leaderboard={leaderboard}
-        quizzes={quizzes}
+        overview={overviewRes.status === "fulfilled" ? overviewRes.value : null}
+        leaderboard={leaderboardRes.status === "fulfilled" ? leaderboardRes.value.entries : []}
+        jobs={jobsRes.status === "fulfilled" ? jobsRes.value.recent : []}
+        days={days}
+        period={typeof sp.period === "string" ? sp.period : undefined}
       />
     </div>
   );

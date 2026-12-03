@@ -21,7 +21,7 @@ const sse = [
 ].join('');
 
 describe('AvatarConversationPage', () => {
-  it('empezar → apertura → turno escrito con corrección → terminar', async () => {
+  it('llegar del tema → abre la conversación sola → apertura → turno escrito con corrección → terminar', async () => {
     let ended = false;
     server.use(
       http.get(`${API}/dialogues/topics`, () => HttpResponse.json(envelope([topic]))),
@@ -35,9 +35,9 @@ describe('AvatarConversationPage', () => {
     const { fixture, el } = await render(AvatarConversationPage, providers);
     fixture.componentRef.setInput('topicId', 'tp1');
     await settle(fixture);
-    expect(el.textContent).toContain('Di tu comida favorita'); // Objetivo visible antes de empezar
-    expect(el.textContent).toContain('pasta');
-    getByRole(el, 'button', 'Empezar a conversar').click();
+    // [2026-11-27 · pedido del usuario]: antes de empezar ya no se repiten idioma, nivel, objetivos ni vocabulario (se eligieron en el hub)
+    // [2026-11-27 · pedido del usuario «Empezar a conversar debe desplegar de una vez el diálogo»]: sin pantalla intermedia → la sesión se abre sola
+    expect(el.textContent).not.toContain('Di tu comida favorita');
     await settle(fixture);
     expect(el.textContent).toContain('What is your favourite food?');
     expect(el.textContent).toContain('trad 0');

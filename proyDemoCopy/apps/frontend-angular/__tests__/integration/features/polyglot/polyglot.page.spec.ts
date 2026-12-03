@@ -40,10 +40,12 @@ describe('PolyglotPage', () => {
     expect(el.querySelector('a[href="/poliglota/administrar"]')).toBeNull(); // Estudiante: sin administrar
   });
 
-  it('docente: acceso a administrar', async () => {
+  // [2026-11-27]: desde 2026-11-11 los temas se editan en Gestión → Actividades → Poliglota (Next.js) → la página ya no enlaza al editor Angular
+  it('docente: sin enlace al editor antiguo; filtro «Tipo» por categoría', async () => {
     ok();
     const { el } = await render(PolyglotPage, providers('TEACHER'));
-    expect(el.querySelector('a[href="/poliglota/administrar"]')).not.toBeNull();
+    expect(el.querySelector('a[href="/poliglota/administrar"]')).toBeNull();
+    expect(el.textContent).toContain('Tipo');
   });
 
   it('sin temas → mensaje; error → alerta', async () => {

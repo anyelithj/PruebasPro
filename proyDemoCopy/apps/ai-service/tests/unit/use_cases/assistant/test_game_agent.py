@@ -80,3 +80,20 @@ async def test_role_play_marca_objetivos_por_palabras_clave():
     assert objectives_met(ctx, "Can I have the bill, please?") == ["bill", "order"]
     res = await play(FakeLlm("Here you are."), ctx, "Can I have the bill, please?")
     assert res.game_state["finished"] is True and res.game_state["pending"] == []
+
+
+def test_unwrap_reply_quita_json_anidado():
+    # [2026-11-27]: el debate mostraba {"reply": "..."} → la UI solo ve el texto
+    from src.modules.assistant.infrastructure.agents.game_agent import unwrap_reply
+
+    assert unwrap_reply('{"reply": "While remote work helps, it isolates."}') == "While remote work helps, it isolates."
+    assert unwrap_reply('{"reply": "Say "hi" now"}') == 'Say "hi" now'  # JSON mal escapado → regex de respaldo
+    assert unwrap_reply("Plain text") == "Plain text"
+
+
+async def test_historia_y_role_play_terminan_en_el_tope_de_turnos():
+    story = GameContext(game="chained_story", vocabulary=["castle"], turn=8, max_turns=8)
+    end = await play(FakeLlm("The end."), story, "The king lived in a castle")
+    assert end.game_state["finished"] is True and end.game_state["next_word"] is None
+    rp = GameContext(game="role_play", role="a clerk", turn=8, max_turns=8, objectives=[Objective(id="a", text="Paga", keywords=["pay"])])
+    assert (await play(FakeLlm("Bye."), rp, "hello")).game_state["finished"] is True

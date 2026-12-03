@@ -2,12 +2,12 @@ import Link from "next/link"; // [Next.js]: navegación cliente con prefetch
 import { GraduationCap, Lock } from "lucide-react"; // [Iconografía]: mismo set lucide que el resto del portal
 import type { CourseResponse } from "@/types/courses";
 import { courseGroupColor } from "@/types/courses";
-import { BRAND } from "@/config/brand";
 import { fmt, getDictionary, INTL_LOCALE } from "@aula/shared-i18n";
 import { getLocale } from "@/lib/i18n-server";
 import { CourseBadge } from "./CourseBadge";
 import { CoursePrice } from "./CoursePrice";
 import { CourseActions } from "./CourseActions";
+import { levelTint } from "@/lib/level-tint"; // [2026-11-18]: cabecera teñida con el color del nivel MCER (tarjeta común de catálogo)
 // [crc · CourseCard]: tarjeta de curso idéntica a NeuroLearning (thumbnail con marca de agua + icono + badges, categoría/tags, instructor ★ rating · estudiantes, precio, progreso, CTA + Lab, reacciones)
 // [Patrón]: Compound Component (Thumbnail privado) + Presentational | [Principio]: SRP | [Tecnología]: React Server Component asíncrono (textos traducidos en el servidor, cero JS salvo CoursePrice/CourseActions)
 
@@ -27,19 +27,19 @@ export async function CourseCard({ course }: CourseCardProps) {
   const languageName = dict.languageNames[course.group] ?? course.group; // `??` (ES2020): grupo legacy → código crudo
 
   return (
-    // [Card]: borde superior de 3px con el color del idioma + hover elevado con sombra teñida (igual al original)
-    // `--card-glow` (CSS custom property inline): permite a Tailwind usar el color dinámico en `hover:shadow-[…]`
+    // [Card · 2026-11-18]: tarjeta teñida común (tint-card, globals.css) → misma cabecera-diploma que Exámenes y Recursos con el color del NIVEL MCER (`--lvl`, levelTint)
+    // el cuerpo conserva el color del idioma en etiquetas, precio y progreso (identidad del idioma)
     <article
       id={`course-${course.id}`} // [Caso F]: ancla → tras iniciar sesión se vuelve a ESTA card
-      className="group surface-interactive scroll-mt-20"
-      style={{ borderTop: `3px solid ${color}`, "--card-glow": `${color}22` } as React.CSSProperties} // `as React.CSSProperties` (TS): admite la custom property
+      className="group tint-card scroll-mt-20"
+      style={levelTint(course.category)} // `category` = nivel MCER del curso (A1–C2)
     >
       <Link href={href} className="block focus-visible:outline-none" aria-label={fmt(t.card.view, { title: course.title })}>
         <Thumbnail
-          color={color}
           code={course.icon || course.group}
           lab={course.lab}
           locked={locked}
+          languageName={languageName}
           levelLabel={fmt(t.card.level, { level: course.category })}
           levelTitle={fmt(t.card.levelTitle, { level: course.category })}
           lockedLabel={t.card.locked}
@@ -112,70 +112,38 @@ export async function CourseCard({ course }: CourseCardProps) {
 
 // ── Thumbnail ──
 interface ThumbnailProps {
-  color: string; // Color del idioma
-  code: string; // Código ISO del idioma (EN, FR…) dibujado en el icono central
-  lab: string | null; // Laboratorio asociado (badge superior izquierdo)
-  locked: boolean; // Curso bloqueado (de pago y sin progreso)
-  levelLabel: string; // Texto traducido del badge ("Nivel B1")
+  code: string; // Emoji/icono del curso o código ISO del idioma (EN, FR…) en el recuadro del icono
+  lab: string | null; // Laboratorio asociado (chip)
+  locked: boolean; // Curso bloqueado (de pago y sin comprar)
+  languageName: string; // Nombre traducido del idioma (chip)
+  levelLabel: string; // Texto traducido del chip ("Nivel B1")
   levelTitle: string; // Tooltip traducido ("Nivel MCER B1")
-  lockedLabel: string; // Texto accesible del candado
+  lockedLabel: string; // Texto del candado
 }
 
-// [Thumbnail]: subcomponente presentacional privado del Compound CourseCard | [Paradigma]: Funcional + Declarativo
-function Thumbnail({ color, code, lab, locked, levelLabel, levelTitle, lockedLabel }: ThumbnailProps) {
+// [Thumbnail · 2026-11-18]: cabecera teñida (tint-card-head) en vez de la miniatura con marca de agua → mismo diseño que las tarjetas de Exámenes, Recursos y Actividades
+// [Patrón]: subcomponente presentacional privado del Compound CourseCard | [Paradigma]: Funcional + Declarativo | [A11y]: el nivel y el candado van en texto, no solo en color
+function Thumbnail({ code, lab, locked, languageName, levelLabel, levelTitle, lockedLabel }: ThumbnailProps) {
   return (
-    <div
-      className="relative flex h-[100px] items-center justify-center overflow-hidden rounded-t-[10px]"
-      style={{ background: `${color}22`, borderBottom: `1px solid ${color}22` }}
-    >
-      {/* Marca de agua (decorativa) */}
-      <div
-        className="absolute inset-0 flex items-center justify-center p-1 text-center font-mono text-[10px] tracking-[-1px] opacity-10"
-        style={{ color }}
-        aria-hidden
-      >
-        {BRAND.name}
+    <div className="tint-card-head">
+      {/* [Diseño 38 · 2026-11-22]: chips SOBRE la portada (arriba) y el icono grande al centro → misma estructura que el resto de tarjetas */}
+      <div className="tint-card-chips justify-start">
+        <span className="tint-chip">{languageName}</span>
+        <span className="tint-chip" title={levelTitle}>
+          <GraduationCap aria-hidden className="size-3" /> {levelLabel}
+        </span>
+        {lab && <span className="tint-chip">{lab}</span>}
+        {/* [Candado]: curso de pago sin comprar → chip con texto (no un velo que apague la tarjeta) */}
+        {locked && (
+          <span className="tint-chip">
+            <Lock aria-hidden className="size-3" /> {lockedLabel}
+          </span>
+        )}
       </div>
-
-      {/* Icono central SVG del original (círculos + cruz) con el código del idioma en el centro */}
-      <svg width="40" height="40" viewBox="0 0 40 40" className="opacity-70" aria-hidden>
-        <circle cx="20" cy="20" r="18" fill={`${color}22`} stroke={color} strokeWidth="1.5" />
-        <circle cx="20" cy="20" r="10" fill={`${color}44`} />
-        <line x1="20" y1="2" x2="20" y2="8" stroke={color} strokeWidth="1.2" />
-        <line x1="20" y1="32" x2="20" y2="38" stroke={color} strokeWidth="1.2" />
-        <line x1="2" y1="20" x2="8" y2="20" stroke={color} strokeWidth="1.2" />
-        <line x1="32" y1="20" x2="38" y2="20" stroke={color} strokeWidth="1.2" />
-        <text x="20" y="23.5" textAnchor="middle" fontSize="9" fontWeight="800" fontFamily="monospace" fill={color}>
-          {code}
-        </text>
-      </svg>
-
-      {/* Badge superior derecho: nivel MCER (equivale al "Eje N" del original) */}
-      <span
-        title={levelTitle}
-        className="absolute right-2 top-2 rounded-md px-2 py-0.5 text-[9px] font-bold text-white"
-        style={{ background: `${color}CC` }}
-      >
-        <GraduationCap aria-hidden className="inline size-4 align-[-0.125em]" /> {levelLabel}
+      {/* [Icono]: emoji del curso o código del idioma | decorativo (el idioma va en el chip) */}
+      <span aria-hidden className="tint-card-icon font-mono text-2xl font-extrabold">
+        {code}
       </span>
-
-      {/* Badge superior izquierdo: laboratorio, si el curso tiene uno */}
-      {lab && (
-        <span
-          className="absolute left-2 top-2 rounded-md px-[7px] py-0.5 text-[9px] font-bold"
-          style={{ background: "rgba(10,10,26,.7)", border: `1px solid ${color}66`, color }}
-        >
-          {lab}
-        </span>
-      )}
-
-      {/* Etiqueta de candado (curso de pago sin comprar): pill en la esquina en vez de un velo negro sobre toda la miniatura → el idioma y el nivel siguen visibles y la grilla no se ve «apagada» | [UX]: jerarquía visual */}
-      {locked && (
-        <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-md bg-[rgba(10,10,26,.72)] px-2 py-0.5 text-[10px] font-semibold text-white backdrop-blur-sm">
-          <Lock className="size-3" aria-hidden />
-          {lockedLabel}
-        </span>
-      )}
     </div>
   );
 }

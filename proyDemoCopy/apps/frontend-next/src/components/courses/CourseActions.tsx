@@ -136,7 +136,7 @@ export function CourseActions({
 
         <div className="flex-1" />
 
-        {/* [Lab]: activo (enlace) si el curso ya empezó; atenuado con candado si no — igual al original */}
+        {/* [2026-11-25]: botones de la tarjeta SIN iconos (solo texto) | [Lab]: activo (enlace) si el curso ya empezó; atenuado con candado si no — igual al original */}
         {lab && progress > 0 && primaryHref && (
           <Link
             href={primaryHref}
@@ -144,12 +144,6 @@ export function CourseActions({
             className="flex items-center gap-1 rounded-lg px-2 py-[5px] text-[10px] font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             style={{ background: `${color}18`, border: `1px solid ${color}44`, color }}
           >
-            <svg width="16" height="10" viewBox="0 0 32 20" aria-hidden>
-              <rect x="1" y="4" width="30" height="12" rx="5" fill="none" stroke="currentColor" strokeWidth="1.8" />
-              <circle cx="10" cy="10" r="5" fill="none" stroke="currentColor" strokeWidth="1.5" />
-              <circle cx="22" cy="10" r="5" fill="none" stroke="currentColor" strokeWidth="1.5" />
-              <line x1="15" y1="10" x2="17" y2="10" stroke="currentColor" strokeWidth="1.5" />
-            </svg>
             {t.courses.card.lab}
           </Link>
         )}
@@ -158,10 +152,6 @@ export function CourseActions({
             title={t.courses.card.labLocked}
             className="flex items-center gap-1 rounded-lg border border-border bg-muted px-2 py-[5px] text-[10px] text-muted-foreground opacity-40"
           >
-            <svg width="14" height="14" viewBox="0 0 20 20" aria-hidden>
-              <rect x="4" y="9" width="12" height="10" rx="2" fill="none" stroke="currentColor" strokeWidth="1.5" />
-              <path d="M6 9 L6 6 Q6 2 10 2 Q14 2 14 6 L14 9" fill="none" stroke="currentColor" strokeWidth="1.5" />
-            </svg>
             {t.courses.card.lab}
           </span>
         )}

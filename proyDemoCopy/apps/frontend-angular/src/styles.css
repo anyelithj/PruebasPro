@@ -10,3 +10,12 @@
 :where(:root) {
   --font-inter: 'Inter';
 }
+
+/* [Recorrido guiado · 2026-11-25 · driver.js]: el globo usa los tokens del tema (claro, oscuro, sepia, alto contraste) en vez de su blanco fijo
+   `.driver-popover*` son las clases públicas de driver.js | [Principio]: Design Token (sin colores nuevos) */
+.driver-popover { background: var(--card); color: var(--foreground); border: 1px solid var(--border); border-radius: 1rem; }
+.driver-popover-title { font-weight: 700; }
+.driver-popover-description { color: var(--muted-foreground); }
+.driver-popover-arrow { border-color: var(--card); }
+.driver-popover-footer button { background: var(--card); color: var(--foreground); border: 1px solid var(--border); border-radius: 0.5rem; text-shadow: none; }
+.driver-popover-footer .driver-popover-next-btn { background: var(--primary); color: var(--primary-foreground); border-color: transparent; }

@@ -9,7 +9,8 @@ def test_age_uses_tener() -> None:
 
 
 def test_rules_flag_repeated_word_and_skip_numbers() -> None:
-    from src.modules.own_llm.domain.rules import apply_findings, plausible
+    from src.modules.own_llm.domain.rules import apply_findings
+    from src.modules.own_llm.domain.rules.english import plausible
     from src.modules.own_llm.domain.rules.english import english_findings
     from src.modules.own_llm.domain.writing_finding import WritingErrorType as T
     from src.modules.own_llm.domain.writing_finding import WritingFinding as F
@@ -21,7 +22,7 @@ def test_rules_flag_repeated_word_and_skip_numbers() -> None:
 
 
 def test_mid_sentence_capital_on_common_word_is_rejected() -> None:
-    from src.modules.own_llm.domain.rules import plausible
+    from src.modules.own_llm.domain.rules.english import plausible
     from src.modules.own_llm.domain.writing_finding import WritingErrorType as T
     from src.modules.own_llm.domain.writing_finding import WritingFinding as F
 

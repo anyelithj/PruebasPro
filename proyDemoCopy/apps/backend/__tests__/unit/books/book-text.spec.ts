@@ -277,7 +277,9 @@ describe('BookTextUseCase · preparación en segundo plano', () => {
     };
     const catalog = {
       downloadChapters: () =>
-        new Promise((r) => (release = () => r([{ title: 'I', paragraphs: ['Hola.'] }]))),
+        new Promise(
+          (r) => (release = () => r([{ title: 'I', paragraphs: ['Hola.'] }])),
+        ),
     } as unknown as BookCatalogPort;
     const books = {
       get: (id: number) => Promise.resolve({ id, languages: ['es'] }),

@@ -1,9 +1,10 @@
 import { IconComponent } from '@shared/ui/atoms/icon/icon.component';
-import { ChangeDetectionStrategy, Component, computed, effect, ElementRef, inject, input, signal, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, ElementRef, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { I18nService } from '@core/i18n/i18n.service';
 import { ButtonComponent } from '@shared/ui/atoms/button/button.component';
 import { GuideFacade } from '../../application/guide.facade';
 import { sourceHref, transcript, type AnsweredBy } from '../../domain/models/help';
+import { hasTargets, runGuidedTour, stepsFromAnswer } from '@shared/utils/guided-tour'; // [2026-11-25]: «Muéstrame cómo» (driver.js)
 // [GuideChatComponent · Presentación]: chat accesible de «Soporte y Guía» — turnos en streaming, fuentes citadas, valoración, temas rápidos, escalado y borrado | [Patrón]: Container ligero (usa GuideFacade) + Observer (effect de autoscroll) | [Principio]: SRP + DIP (sin HTTP) + DRY (lo usan la página y el widget) | [Paradigma]: Declarativo + Reactivo
 // [A11y]: role="log" + aria-live="polite" (el lector anuncia la respuesta) · quién habla en texto · fuentes como enlaces con nombre · valoración con aria-pressed · temas rápidos en un <nav> con nombre
 // [2026-10-28 · NO es tutor]: saludo y temas rápidos PROPIOS de cada modo (cuenta, pagos, cursos, problemas técnicos) — antes saludaba con «¿Qué tema te gustaría practicar hoy?» del tutor
@@ -11,9 +12,10 @@ import { sourceHref, transcript, type AnsweredBy } from '../../domain/models/hel
 const ORIGIN: Record<AnsweredBy, 'fromFaq' | 'fromManual' | 'fromLlm' | null> = { faq: 'fromFaq', manual: 'fromManual', llm: 'fromLlm', none: null };
 const SUPPORT_EMAIL = 'soporte@example.com'; // ponytail: mismo valor por defecto que NEXT_PUBLIC_SUPPORT_EMAIL (frontend-next/src/config/brand.ts); inyectarlo por token cuando exista uno común
 
+import { DictationButtonComponent } from '@shared/ui/atoms/dictation-button/dictation-button.component'; // [2026-11-24]: micrófono dentro del campo del chat
 @Component({
   selector: 'aula-guide-chat',
-  imports: [IconComponent, ButtonComponent],
+  imports: [DictationButtonComponent, IconComponent, ButtonComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex min-h-0 min-w-0 flex-col' }, // [2026-11-09]: columna flexible → el registro se desplaza por dentro y el campo queda siempre visible // [Layout]: el host es inline por defecto → sin esto el formulario se salía del recuadro del manual
   template: `
@@ -40,7 +42,7 @@ const SUPPORT_EMAIL = 'soporte@example.com'; // ponytail: mismo valor por defect
           </article>
         </div>
         <!-- [Temas rápidos]: chips de un clic con las dudas más comunes del modo (solo con la conversación vacía) -->
-        @if (facade.isEmpty()) {
+        @if (facade.isEmpty() && !hideQuickReplies()) {
           <nav class="flex flex-wrap gap-1.5" [attr.aria-label]="t.quickRepliesLabel">
             @for (q of m.quickReplies; track q) {
               <button type="button" class="chip" [disabled]="facade.streaming()" (click)="facade.ask(q)">{{ q }}</button>
@@ -69,6 +71,10 @@ const SUPPORT_EMAIL = 'soporte@example.com'; // ponytail: mismo valor por defect
                 </ul>
               }
               @if (turn.role === 'assistant' && turn.content && !turn.offline && !(facade.streaming() && $last)) {
+                <!-- [2026-11-25 · pedido del usuario]: «Muéstrame cómo» → driver.js recorre la respuesta paso a paso resaltando los menús reales de la plataforma -->
+                <button type="button" class="mt-2 inline-flex items-center gap-1 rounded-full bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground hover:opacity-90" (click)="showMe(turn.content)">
+                  <aula-icon name="compass" [size]="14" /> {{ t.tour.showMe }}
+                </button>
                 <div class="mt-2 flex items-center gap-1">
                   @if (turn.rating === undefined) {
                     <button type="button" class="rounded px-2 py-0.5 text-xs hover:bg-background" [attr.aria-pressed]="false" (click)="facade.rate(i, true)"><aula-icon name="thumbs-up" /> {{ t.helpful }}</button>
@@ -87,8 +93,13 @@ const SUPPORT_EMAIL = 'soporte@example.com'; // ponytail: mismo valor por defect
       }
       <form class="flex gap-2" (submit)="$event.preventDefault(); send()">
         <label for="guide-input" class="sr-only">{{ t.botTitle }}</label>
-        <input id="guide-input" class="control min-w-0 flex-1" maxlength="1000" autocomplete="off" [placeholder]="m.placeholder" [value]="draft()" (input)="draft.set($any($event.target).value)" />
-        <button aulaButton size="sm" type="submit" [loading]="facade.streaming()" [disabled]="draft().trim().length < 2">{{ facade.streaming() ? t.asking : t.ask }}</button>
+        <!-- [2026-11-24 · pedido del usuario]: micrófono DENTRO del campo del chat bot (dictado en el idioma de la interfaz) -->
+        <span class="relative min-w-0 flex-1">
+          <input id="guide-input" class="control w-full pr-11" maxlength="1000" autocomplete="off" [placeholder]="m.placeholder" [value]="draft()" (input)="draft.set($any($event.target).value)" />
+          <aula-dictation-button class="absolute right-1 top-1/2 -translate-y-1/2" [lang]="i18n.locale()" (heard)="draft.set((draft() + ' ' + $event).trim())" />
+        </span>
+        <!-- [2026-11-24]: tamaño md (h-10) = misma altura que el campo → botón alineado con el input -->
+        <button aulaButton type="submit" [loading]="facade.streaming()" [disabled]="draft().trim().length < 2">{{ facade.streaming() ? t.asking : t.ask }}</button>
       </form>
       <!-- [Escalado · 2026-10-28]: tras la primera respuesta → manual, FAQ y correo a soporte con la conversación (no hay tickets en la plataforma) -->
       @if (!facade.isEmpty()) {
@@ -106,9 +117,34 @@ export class GuideChatComponent {
   protected readonly i18n = inject(I18nService);
   protected readonly facade = inject(GuideFacade);
   readonly maxHeight = input('min(55dvh, 28rem)');
+  readonly hideQuickReplies = input(false); // [2026-11-25]: Asistentes IA los muestra como «Tópicos sugeridos» en la columna (como el Tutor)
   protected readonly draft = signal('');
   protected readonly href = sourceHref;
   private readonly scroller = viewChild.required<ElementRef<HTMLElement>>('scroller');
+
+  // [autoTour · 2026-11-25 · pedido del usuario «el recorrido debe ser la PRIMERA opción cuando el alumno no sabe cómo hacer algo»]: al terminar de llegar la respuesta,
+  //   si señala menús o rutas reales de la pantalla, driver.js arranca solo (el botón «Muéstrame cómo» sirve para repetirlo)
+  //   `effect` (Angular signals) observa `streaming` · `untracked`: leer los turnos no re-dispara el efecto | [Patrón]: Observer
+  private wasStreaming = false;
+  private readonly autoTour = effect(() => {
+    const streaming = this.facade.streaming();
+    const ended = this.wasStreaming && !streaming;
+    this.wasStreaming = streaming;
+    if (!ended) return;
+    untracked(() => {
+      const last = this.facade.turns().at(-1);
+      if (last?.role !== 'assistant' || !last.content || last.offline) return;
+      const x = this.i18n.t().help.tour;
+      const steps = stepsFromAnswer(last.content, x);
+      if (hasTargets(steps)) void runGuidedTour(steps, x);
+    });
+  });
+
+  // [showMe · 2026-11-25]: respuesta → pasos (enlaces reales del menú resaltados) → recorrido driver.js | [Principio]: DRY (shared/utils/guided-tour)
+  protected showMe(answer: string): void {
+    const x = this.i18n.t().help.tour;
+    void runGuidedTour(stepsFromAnswer(answer, x), x);
+  }
 
   // [contactHref]: `mailto:` con asunto y la conversación en el cuerpo | `encodeURIComponent` (ECMAScript): sin inyección de cabeceras en el enlace
   protected readonly contactHref = computed(() => {

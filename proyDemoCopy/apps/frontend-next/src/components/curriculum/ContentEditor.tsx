@@ -11,10 +11,17 @@ import {
   vocabularyArticleProblem,
   type ContentByKind,
   type CurriculumItemKind,
-  type ExampleValue,
   type PronunciationWord,
   type ExerciseContent,
   type ExerciseType,
+  GRAMMAR_MODE_LABEL,
+  type GrammarExample,
+  type GrammarForm,
+  type GrammarFormType,
+  type GrammarFormulaPart,
+  type GrammarInterference,
+  type GrammarItem,
+  type GrammarMode,
   type IpaValue,
   type RubricCriterion,
   type VisualFields,
@@ -23,6 +30,7 @@ import {
 import type { Language } from "@/types/quiz";
 import { MouthMediaField } from "@/components/curriculum/MouthMediaField"; // [2026-11-14]: imagen o video de la boca
 import { EmojiPicker } from "@/components/curriculum/EmojiPicker"; // [Modal]: todos los emojis Unicode con búsqueda
+import { RichTextField } from "@/components/shared/RichTextField"; // [2026-11-30]: RTE de la lectura de la regla
 import { ResourceVocabularyField } from "@/components/language/ResourceVocabularyField"; // [Sprint 8.4]: traducción e IPA UK/US automáticos al agregar un término
 // [ContentEditor]: edita el contenido de un recurso con CAMPOS según su tipo (antes era un JSON escrito a mano) | [Patrón]: Strategy + Registry (un editor por tipo) + Controlled Components | [Principio]: OCP + SRP + DRY | [Paradigma]: Funcional + Declarativo
 // [UX]: etiquetas en lenguaje natural, ejemplos como placeholder, filas dinámicas; el backend sigue siendo quien valida la estructura final
@@ -126,14 +134,16 @@ const removeAt = <T,>(arr: T[], i: number): T[] =>
   arr.filter((_, j) => j !== i);
 
 // [ExamplesEditor]: filas frase + traducción (+ romanización opcional) | reutilizado por vocabulario y reglas | [Principio]: DRY
-function ExamplesEditor({
+function ExamplesEditor<T extends GrammarExample>({
   value,
   onChange,
   language,
+  grammar, // [2026-11-20]: regla gramatical → + modalidad, IPA y nota por fila (corpus fonológico del diseño docs/12)
 }: {
-  value: ExampleValue[] | undefined;
-  onChange: (v: ExampleValue[]) => void;
+  value: T[] | undefined;
+  onChange: (v: T[]) => void;
   language: Language | "";
+  grammar?: boolean;
 }) {
   const items = value ?? [];
   const s = sample(language);
@@ -167,12 +177,37 @@ function ExamplesEditor({
               label={`Quitar ejemplo ${i + 1}`}
             />
           </div>
+          {grammar && (
+            <div className="grid gap-2 sm:col-span-3 sm:grid-cols-[10rem_1fr_1fr]">
+              {/* <label> envolvente (HTML): nombre accesible sin id → vale dentro de un `map` */}
+              <label className="block text-xs font-semibold text-muted-foreground">
+                Tipo de oración {/* [2026-11-25]: + respuestas corta/larga positiva/negativa (GRAMMAR_MODE_LABEL) */}
+                <select value={ex.mode ?? "affirmative"} onChange={(e) => onChange(replaceAt(items, i, { ...ex, mode: e.target.value as GrammarMode }))} className="control mt-1 w-full">
+                  {Object.entries(GRAMMAR_MODE_LABEL).map(([v, l]) => (
+                    <option key={v} value={v}>{l}</option>
+                  ))}
+                </select>
+              </label>
+              {/* [2026-11-25]: nº de tabla → las 7 oraciones de la MISMA situación van juntas en su tabla */}
+              <TextField label="Tabla (n.º)" hint="Las oraciones del mismo contexto llevan el mismo número." value={ex.set ? String(ex.set) : ""} onChange={(v) => onChange(replaceAt(items, i, { ...ex, set: Number(v) > 0 ? Math.min(20, Math.trunc(Number(v))) : undefined }))} placeholder="1" />
+              <TextField label="IPA (opcional)" hint="Si la dejas vacía se calcula sola." value={ex.ipa} onChange={(ipa) => onChange(replaceAt(items, i, { ...ex, ipa }))} placeholder="/ɪf ʃiː həd/" mono />
+              <TextField label="Nota (opcional)" hint="Foco léxico, reducción o matiz." value={ex.note} onChange={(note) => onChange(replaceAt(items, i, { ...ex, note }))} placeholder="Reducción: /hædnt/" />
+              {/* [2026-11-24 · Cartilla «Respuesta: fórmula»]: solo en interrogativas → respuesta corta y larga que la tabla muestra bajo la pregunta */}
+              {(ex.mode ?? (/[?？]\s*$/.test(ex.text) ? "interrogative" : "")) === "interrogative" && (
+                <>
+                  <TextField label="Respuesta corta (opcional)" value={ex.shortAnswer} onChange={(shortAnswer) => onChange(replaceAt(items, i, { ...ex, shortAnswer }))} placeholder="Yes, he does. / No, he doesn't." />
+                  <TextField label="Respuesta larga (opcional)" value={ex.longAnswer} onChange={(longAnswer) => onChange(replaceAt(items, i, { ...ex, longAnswer }))} placeholder="Yes, he plays soccer." />
+                </>
+              )}
+            </div>
+          )}
         </div>
       ))}
-      {items.length < 10 && (
+      {/* [2026-11-24]: la regla gramatical admite hasta 20 ejemplos (tope del esquema de NestJS) → 6 en la tabla y el resto en «+»; los demás tipos siguen en 10 */}
+      {items.length < (grammar ? 20 : 10) && (
         <button
           type="button"
-          onClick={() => onChange([...items, { text: "", translationEs: "" }])}
+          onClick={() => onChange([...items, { text: "", translationEs: "" } as T])} // `as T`: fila vacía del tipo de la lista
           className="btn btn-outline"
         >
           + Añadir ejemplo
@@ -418,9 +453,11 @@ const GENDER_HINT: Readonly<Record<string, string>> = {
 function MoreDetails({
   open,
   children,
+  summary = "Más detalles (opcional)", // [2026-11-20]: título propio (p. ej. «Ficha completa»)
 }: {
   open?: boolean;
   children: React.ReactNode;
+  summary?: string;
 }) {
   return (
     <details
@@ -428,7 +465,7 @@ function MoreDetails({
       className="rounded-lg border border-border p-3 sm:col-span-2"
     >
       <summary className="cursor-pointer text-xs font-semibold text-muted-foreground">
-        <Plus aria-hidden className="inline size-4 align-[-0.125em]" /> Más detalles (opcional)
+        <Plus aria-hidden className="inline size-4 align-[-0.125em]" /> {summary}
       </summary>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">{children}</div>
     </details>
@@ -809,10 +846,112 @@ function GrammarRuleEditor({
             value={c.examples}
             onChange={(examples) => onChange({ ...c, examples })}
             language={language}
+            grammar
           />
         </div>
       </MoreDetails>
+      <GrammarSheetFields value={c} onChange={onChange} language={language} />
     </div>
+  );
+}
+
+// [GrammarSheetFields · 2026-11-20]: bloques opcionales de la ficha completa (diseño docs/12_actividades_ficha_de_gramática) —
+// descriptor, foco pedagógico (interferencia L1), fórmula canónica en dos partes, estructuras afirmativa/negativa/interrogativa y reactivos LMS
+// Todo opcional: lo vacío no se pinta en la ficha | [Patrón]: Composite (TextField, RemoveButton) | [Principio]: DRY + SRP | [Paradigma]: Declarativo + inmutable (spread)
+const FORM_SLOTS: ReadonlyArray<[GrammarFormType, string]> = [["affirmative", "Afirmativa"], ["negative", "Negativa"], ["interrogative", "Interrogativa"]];
+const PART_SLOTS = ["Prótasis / condición", "Apódosis / resultado"] as const;
+const MAX_ITEMS = 6; // = items.max(6) del esquema del backend
+function GrammarSheetFields({ value: c, onChange }: EditorProps<"grammar_rule">) {
+  const inter = c.interference ?? {};
+  const parts = c.formula?.parts ?? [];
+  const items = c.items ?? [];
+  const setInter = (patch: GrammarInterference) => onChange({ ...c, interference: { ...inter, ...patch } });
+  const setPart = (i: number, patch: GrammarFormulaPart) => {
+    const next = PART_SLOTS.map((_, j) => parts[j] ?? {}); // Dos huecos fijos (sin `undefined` en medio)
+    next[i] = { ...next[i], ...patch };
+    onChange({ ...c, formula: { ...c.formula, parts: next } });
+  };
+  const setForm = (k: GrammarFormType, patch: GrammarForm) => onChange({ ...c, forms: { ...c.forms, [k]: { ...c.forms?.[k], ...patch } } });
+  const setItem = (i: number, patch: Partial<GrammarItem>) => onChange({ ...c, items: replaceAt(items, i, { ...items[i], ...patch }) });
+  const hasForms = FORM_SLOTS.some(([k]) => c.forms?.[k]?.pattern);
+  return (
+    <>
+    {/* [2026-11-25 · «no agregó la lectura ni ¿Qué es? · Cómo · Cuándo»]: estos bloques van FUERA del plegable → siempre visibles al crear y editar */}
+    <div className="grid gap-3 sm:col-span-2">
+      {/* [2026-11-25 · pedido del usuario (modelo Lingolia)]: ¿Qué es? · ¿Cómo se usa? · ¿Cuándo se aplica? */}
+      <fieldset className="grid gap-2 rounded-lg border border-border p-3 sm:col-span-2 lg:grid-cols-3">
+        <legend className="px-1 text-xs font-semibold text-muted-foreground">Explicación de la regla</legend>
+        <TextField label="¿Qué es?" value={c.whatIsEs} onChange={(whatIsEs) => onChange({ ...c, whatIsEs })} multiline rows={3} placeholder="Los pronombres personales sustituyen al sustantivo…" />
+        <TextField label="¿Cómo se usa?" value={c.howToUseEs} onChange={(howToUseEs) => onChange({ ...c, howToUseEs })} multiline rows={3} />
+        <TextField label="¿Cuándo se aplica?" value={c.whenToUseEs} onChange={(whenToUseEs) => onChange({ ...c, whenToUseEs })} multiline rows={3} />
+      </fieldset>
+      {/* [2026-11-25 · pedido del usuario «un texto aplicando la regla»]: lectura en el idioma + traducción */}
+      <fieldset className="grid gap-2 rounded-lg border border-border p-3 sm:col-span-2">
+        <legend className="px-1 text-xs font-semibold text-muted-foreground">Lectura que aplica la regla</legend>
+        <TextField label="Título" value={c.reading?.title} onChange={(title) => onChange({ ...c, reading: { text: c.reading?.text ?? "", ...c.reading, title } })} placeholder="My English class" />
+        {/* [2026-11-30 · pedido del usuario «Lectura que aplica la regla: Rich Text Editor»]: texto y traducción con barra de formato (Markdown) */}
+        <RichTextField label="Texto" value={c.reading?.text ?? ""} onChange={(text) => onChange({ ...c, reading: { ...c.reading, text } })} rows={6} placeholder="On Tuesdays, I go to my English course. It starts at 7pm…" />
+        <RichTextField label="Traducción" lang="es" value={c.reading?.translationEs ?? ""} onChange={(translationEs) => onChange({ ...c, reading: { text: c.reading?.text ?? "", ...c.reading, translationEs } })} rows={4} />
+      </fieldset>
+    </div>
+    <MoreDetails summary="Ficha completa (opcional): foco pedagógico, fórmula, estructuras y reactivos" open={filled(c.descriptor, inter.incorrect, inter.correct, parts, items) || hasForms}>
+      <TextField label="Descriptor MCER" hint="Código o referencia del descriptor." value={c.descriptor} onChange={(descriptor) => onChange({ ...c, descriptor })} placeholder="Descriptor oficial #108.4" mono />
+      <TextField label="Patrón de la fórmula" value={c.formula?.pattern} onChange={(pattern) => onChange({ ...c, formula: { ...c.formula, pattern } })} placeholder="Past Action [V3] ➔ Present Consequence [V1]" mono />
+
+      <fieldset className="grid gap-2 rounded-lg border border-border p-3 sm:col-span-2 sm:grid-cols-2">
+        <legend className="px-1 text-xs font-semibold text-muted-foreground">Foco pedagógico · interferencia del español</legend>
+        <TextField label="Error típico" value={inter.incorrect} onChange={(incorrect) => setInter({ incorrect })} placeholder="If I would have studied medicine, I would be a doctor." />
+        <TextField label="Forma correcta" value={inter.correct} onChange={(correct) => setInter({ correct })} placeholder="If I had studied medicine, I would be a doctor today." />
+        <TextField className="sm:col-span-2" label="Por qué ocurre" value={inter.explanationEs} onChange={(explanationEs) => setInter({ explanationEs })} multiline rows={2} />
+        <TextField label="Regla nemotécnica" value={inter.mnemonic} onChange={(mnemonic) => setInter({ mnemonic })} placeholder="No «would» in the «if» clause" />
+      </fieldset>
+
+      <fieldset className="grid gap-2 rounded-lg border border-border p-3 sm:col-span-2 sm:grid-cols-2">
+        <legend className="px-1 text-xs font-semibold text-muted-foreground">Fórmula canónica en dos partes</legend>
+        {PART_SLOTS.map((slot, i) => (
+          <div key={slot} className="grid content-start gap-2 rounded-lg bg-muted/40 p-2">
+            <TextField label={`${slot} · nombre`} value={parts[i]?.label} onChange={(label) => setPart(i, { label })} placeholder={i ? "Apódosis (resultado actual irreal)" : "Prótasis (condición pasada no real)"} />
+            <TextField label="Tiempo verbal" value={parts[i]?.tense} onChange={(tense) => setPart(i, { tense })} placeholder={i ? "Present Result" : "Past Perfect"} />
+            <TextField label="Plantilla" value={parts[i]?.pattern} onChange={(pattern) => setPart(i, { pattern })} placeholder={i ? "[ Subject + would / could + V1 ]" : "IF + [ Subject + had (not) + V3 ]"} mono />
+            <TextField label="Qué expresa" value={parts[i]?.noteEs} onChange={(noteEs) => setPart(i, { noteEs })} />
+          </div>
+        ))}
+      </fieldset>
+
+      <fieldset className="grid gap-2 rounded-lg border border-border p-3 sm:col-span-2 lg:grid-cols-3">
+        <legend className="px-1 text-xs font-semibold text-muted-foreground">Estructuras</legend>
+        {FORM_SLOTS.map(([k, label]) => (
+          <div key={k} className="grid content-start gap-2 rounded-lg bg-muted/40 p-2">
+            <TextField label={`${label} · plantilla`} value={c.forms?.[k]?.pattern} onChange={(pattern) => setForm(k, { pattern })} mono />
+            <TextField label="Para qué sirve" value={c.forms?.[k]?.descriptionEs} onChange={(descriptionEs) => setForm(k, { descriptionEs })} multiline rows={2} />
+            <TextField label="Ejemplo" value={c.forms?.[k]?.example} onChange={(example) => setForm(k, { example })} />
+            <TextField label={k === "interrogative" ? "Intención pragmática" : "Realidad actual"} value={c.forms?.[k]?.reality} onChange={(reality) => setForm(k, { reality })} />
+          </div>
+        ))}
+      </fieldset>
+
+      <fieldset className="space-y-2 rounded-lg border border-border p-3 sm:col-span-2">
+        <legend className="px-1 text-xs font-semibold text-muted-foreground">Reactivos LMS</legend>
+        {items.map((it, i) => (
+          <div key={i} className="grid gap-2 rounded-lg bg-muted/40 p-2 sm:grid-cols-[1fr_8rem_auto]">
+            <TextField label={`Ítem ${i + 1} · tipo`} value={it.type} onChange={(type) => setItem(i, { type })} placeholder="Cloze / Fill-in-the-blank" />
+            <TextField label="Dificultad" value={it.difficulty} onChange={(difficulty) => setItem(i, { difficulty })} placeholder="C1.1" />
+            <div className="flex items-end">
+              <RemoveButton onClick={() => onChange({ ...c, items: removeAt(items, i) })} label={`Quitar ítem ${i + 1}`} />
+            </div>
+            <TextField className="sm:col-span-3" label="Enunciado" value={it.prompt} onChange={(prompt) => setItem(i, { prompt })} placeholder="If the architect ___ (foresee) the instability, the bridge wouldn't be closed today." required />
+            <TextField className="sm:col-span-2" label="Distractores" hint="Sepáralos con «|»." value={(it.distractors ?? []).join(" | ")} onChange={(v) => setItem(i, { distractors: v.split("|").map((d) => d.trim()).filter(Boolean) })} />
+            <TextField label="Clave" value={it.answer} onChange={(answer) => setItem(i, { answer })} />
+          </div>
+        ))}
+        {items.length < MAX_ITEMS && (
+          <button type="button" onClick={() => onChange({ ...c, items: [...items, { prompt: "" }] })} className="btn btn-outline">
+            + Añadir reactivo
+          </button>
+        )}
+      </fieldset>
+    </MoreDetails>
+    </>
   );
 }
 

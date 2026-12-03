@@ -41,6 +41,16 @@ export const PublicCertificateSchema = z.object({
     .object({ txHash: z.string(), onchainValid: z.boolean(), confirmations: z.number().int() })
     .nullable(),
   revokeReason: z.string().nullable(),
+  // [2026-11-25 · «Integridad del documento» y «Permisos del PDF» en la verificación pública]: metadatos no sensibles del archivo | `.optional()`: respuestas antiguas
+  sizeBytes: z.number().optional(),
+  hours: z.number().nullable().optional(), // [2026-11-26]: horas lectivas acreditadas (null = sin dato)
+  pdfProtected: z.boolean().optional(),
+  pdfPermissions: z
+    .object({ printing: z.string(), copying: z.boolean(), contentAccessibility: z.boolean(), modifying: z.boolean() })
+    .partial()
+    .optional(),
+  // [2026-11-25]: avatar del titular (solo si lo comparte) | `.nullish()` (Zod): ausente o null en respuestas antiguas
+  avatarConfig: z.object({ skinColor: z.string(), eyeColor: z.string(), hairColor: z.string(), clothesColor: z.string(), accessory: z.string() }).nullish(),
 });
 export type PublicCertificate = z.infer<typeof PublicCertificateSchema>;
 

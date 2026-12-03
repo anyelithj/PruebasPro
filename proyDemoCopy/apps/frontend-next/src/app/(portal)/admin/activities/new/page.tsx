@@ -23,6 +23,7 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false }, // [SEO]: página privada del portal
 };
 
+const TEXT_LEVEL_TABS = new Set<string>(["music", "reading"]); // [2026-11-27]: nivel estimado del texto, no se pide al crear
 // `export default async function` (RSC): lee la sección elegida de la URL en el servidor
 export default async function NewActivityPage(props: { searchParams: Promise<{ tab?: string; idioma?: string; nivel?: string; idiomas?: string }> }) {
   const sp = await props.searchParams;
@@ -36,8 +37,14 @@ export default async function NewActivityPage(props: { searchParams: Promise<{ t
   const languages = picked.length >= 2 ? picked : LANGUAGES.map((l) => l.value);
   const needsLang = tab !== "polyglot"; // Poliglota muestra el tema en los siete idiomas a la vez
   const ready = !needsLang || Boolean(language); // [2026-11-16 · RF-148]: el nivel lo asigna el tema o se estima del texto
-  const keep = { ...(language ? { idioma: language } : {}), ...(level ? { nivel: level } : {}), ...(sp.idiomas ? { idiomas: sp.idiomas } : {}) }; // Se conservan al cambiar de sección
-  const withLang = (href: string) => (language ? `${href}${href.includes("?") ? "&" : "?"}idioma=${language}${level ? `&nivel=${level}` : ""}` : href);
+  const textLevel = TEXT_LEVEL_TABS.has(tab); // Canción y Lectura: nivel estimado del texto
+  // [langField]: el MISMO selector (URL ?idioma=) sin «Nivel del estudiante» → se coloca dentro de «Datos» | `Suspense`: useSearchParams lo exige
+  const langField = (
+    <Suspense fallback={null}>
+      <ActivityLangLevel language={language} level={level} showLevel={false} />
+    </Suspense>
+  );
+  const withLang = (href: string) => (language ? `${href}${href.includes("?") ? "&" : "?"}idioma=${language}${level && !TEXT_LEVEL_TABS.has(tab) ? `&nivel=${level}` : ""}` : href);
 
   return (
     <div className="w-full space-y-5 py-4">
@@ -58,7 +65,7 @@ export default async function NewActivityPage(props: { searchParams: Promise<{ t
               // `scroll={false}` (next/link): cambiar de tarjeta no salta al inicio de la página
               <Link
                 key={k}
-                href={{ pathname: "/admin/activities/new", query: { tab: k, ...keep } }}
+                href={{ pathname: "/admin/activities/new", query: { tab: k } }} /* [2026-11-27 · pedido del usuario]: otro tipo = formulario limpio (sin idioma/nivel/idiomas anteriores) */
                 scroll={false}
                 aria-current={active ? "true" : undefined}
                 className={cn(
@@ -79,25 +86,32 @@ export default async function NewActivityPage(props: { searchParams: Promise<{ t
         </nav>
       </Step>
 
-      {/* ── Paso 2: idioma y nivel (como «Crear recurso») ── */}
-      <Step n={2} title="¿Para qué idioma y nivel?" hint={needsLang ? "Elige el idioma. El nivel se asigna solo (por el tema o estimado del texto)." : "Elige los idiomas que se comparan (mínimo 2). El nivel se asigna solo al elegir el tema."}>
-        <Suspense fallback={null}>
-          <ActivityLangLevel language={language} level={level} languages={needsLang ? undefined : languages} />
-        </Suspense>
-      </Step>
+      {/* ── Paso 2: idioma y nivel (como «Crear recurso») ──
+          [2026-11-27 · pedido del usuario]: Canción y Lectura NO tienen este paso → el campo «Idioma» va dentro de «Datos» (el nivel se estima del texto) */}
+      {!textLevel && (
+        <Step n={2} title="¿Para qué idioma y nivel?" hint={needsLang ? "Elige el idioma. El nivel se asigna solo (por el tema o estimado del texto)." : "Elige los idiomas que se comparan (mínimo 2). El nivel se asigna solo al elegir el tema."}>
+          <Suspense fallback={null}>
+            <ActivityLangLevel language={language} level={level} languages={needsLang ? undefined : languages} />
+          </Suspense>
+        </Step>
+      )}
 
-      {/* ── Pasos 3 y 4: datos y contenido EN LA PÁGINA (IA · a mano · importar) — `key`: cambiar de tipo reinicia el borrador ── */}
+      {/* ── Datos y contenido EN LA PÁGINA (IA · a mano · importar) — `key`: cambiar de tipo reinicia el borrador ── */}
       {isCreatableKind(tab) ? (
         <Suspense fallback={null}>
-          <ActivityCreateForm key={tab} kind={tab} language={language} level={level} languages={needsLang ? undefined : languages} listHref={listHref} firstStep={3} />
+          <ActivityCreateForm key={tab} kind={tab} language={language} level={textLevel ? "" : level} languages={needsLang ? undefined : languages} listHref={listHref} firstStep={textLevel ? 2 : 3} langField={textLevel ? langField : undefined} />
         </Suspense>
       ) : tab === "music" ? (
         // [Música]: NO se duplica el asistente de canciones (audio, licencia, letra sincronizada con IPA) → enlace al remoto Angular con idioma/nivel y «volver»
-        <Step n={3} title="Subir la canción" hint="Las canciones tienen su propio asistente: audio, licencia, letra (importada de archivo, enlace o transcrita del audio) y karaoke sincronizado.">
-          <a href={ready ? withReturn(withLang("/musica/subir"), tab) : undefined} aria-disabled={!ready || undefined} className={cn("btn btn-primary w-fit", !ready && "pointer-events-none opacity-50")}>
-            <Music aria-hidden className="size-4" /> Abrir el asistente de canciones
-          </a>
-          {!ready && <p className="type-meta text-muted-foreground">Primero elige el idioma en el paso 2.</p>}
+        <Step n={2} title="Datos · Subir la canción" hint="Elige el idioma (el nivel se calcula solo analizando la letra; podrás cambiarlo al editar). Las canciones tienen su propio asistente: audio, licencia, letra (importada de archivo, enlace o transcrita del audio) y karaoke sincronizado.">
+          {/* [2026-11-27 · pedido del usuario]: «Idioma» y el botón en UNA línea (`items-end` alinea el botón con el campo) · en móvil se apilan */}
+          <div className="grid items-end gap-3 sm:grid-cols-2">
+            {langField}
+            <a href={ready ? withReturn(withLang("/musica/subir"), tab) : undefined} aria-disabled={!ready || undefined} className={cn("btn btn-primary w-fit", !ready && "pointer-events-none opacity-50")} /* [2026-11-27 · «botón muy largo»]: `w-fit` (ancho del texto) */>
+              <Music aria-hidden className="size-4" /> Abrir el asistente de canciones
+            </a>
+          </div>
+          {!ready && <p className="type-meta text-muted-foreground">Primero elige el idioma.</p>}
         </Step>
       ) : null}
     </div>

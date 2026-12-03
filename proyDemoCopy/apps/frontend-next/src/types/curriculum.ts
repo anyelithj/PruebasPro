@@ -110,6 +110,7 @@ export interface TopicGroup {
   approved: number; // Publicados (aprobados) dentro del grupo
   kinds: CurriculumItemKind[];
   emoji: string | null;
+  image?: string | null; // [2026-11-23 · diseño 38]: imagen de portada del tema (BD)
 }
 
 // [groupQuery]: query string de un grupo (tema + idioma + nivel + tipo) para enlazar sus páginas | [Principio]: DRY
@@ -141,7 +142,7 @@ export const KIND_META: Readonly<Record<CurriculumItemKind, KindMeta>> = {
   translation: { label: "Traducción", icon: "🔁", description: "Texto original y su traducción verificada.", skill: { value: "reading", mode: "suggested" } },
   pronunciation: { label: "Pronunciación", icon: "🗣️", description: "Cómo suena una palabra o frase (transcripción IPA).", skill: { value: "pronunciation", mode: "fixed" } },
   common_error: { label: "Error frecuente", icon: "⚠️", description: "Lo que se suele decir mal y cómo corregirlo.", skill: { value: "grammar", mode: "suggested" } },
-  exercise: { label: "Ejercicio", icon: "✏️", description: "Pregunta con respuesta que se corrige automáticamente." },
+  exercise: { label: "Banco de ejercicios", icon: "✏️", /* [2026-11-30 · pedido del usuario]: antes «Ejercicio» → no se confunde con Actividades › Prácticas */ description: "Pregunta con respuesta que se corrige automáticamente." },
   rubric: { label: "Rúbrica", icon: "📋", description: "Criterios para evaluar textos escritos u orales.", skill: { value: "writing", mode: "suggested" } },
 };
 
@@ -164,7 +165,7 @@ export const BACK_LABEL: Readonly<Record<CurriculumItemKind, string>> = {
   translation: "Volver a traducción",
   pronunciation: "Volver a pronunciación",
   common_error: "Volver a error frecuente",
-  exercise: "Volver a ejercicio",
+  exercise: "Volver a banco de ejercicios",
   rubric: "Volver a rúbrica",
 };
 // [backLabel]: sin tipo conocido (p. ej. «Crear recurso» o un tema mixto) → texto genérico | `?` (TS): parámetro opcional
@@ -248,7 +249,86 @@ export interface ExampleValue {
   romanization?: string; // Pinyin / transliteración
   ipa?: string; // [2026-11-02]: IPA ya conocida (sin barras) → se muestra al instante en vez de calcularla
 }
-export interface GrammarRuleContent { title: string; explanationEs: string; structure?: string; examples: ExampleValue[] }
+// [Ficha de gramática completa · 2026-11-20]: bloques opcionales del diseño docs/12_actividades_ficha_de_gramática (espejo del esquema Zod de NestJS)
+// Todos opcionales → las reglas antiguas siguen siendo válidas y cada bloque solo se pinta si tiene datos (nada quemado)
+// [2026-11-25 · pedido del usuario]: + las 4 respuestas como FILAS de la tabla (corta/larga · positiva/negativa), cada una con su traducción
+export type GrammarMode = "affirmative" | "negative" | "interrogative" | "short_yes" | "short_no" | "long_yes" | "long_no" | "modal" | "inversion";
+export const GRAMMAR_MODE_LABEL: Readonly<Record<GrammarMode, string>> = {
+  affirmative: "Afirmativa",
+  negative: "Negativa",
+  interrogative: "Interrogativa",
+  short_yes: "Respuesta corta positiva",
+  short_no: "Respuesta corta negativa",
+  long_yes: "Respuesta larga positiva",
+  long_no: "Respuesta larga negativa",
+  modal: "Modal",
+  inversion: "Inversión",
+};
+// [GRAMMAR_MODE_ORDER · 2026-11-25]: orden de las filas en cada tabla (= orden del ejemplo del usuario) | SSOT para tablas, editor y prompt
+export const GRAMMAR_MODE_ORDER: readonly GrammarMode[] = ["affirmative", "negative", "interrogative", "short_yes", "short_no", "long_yes", "long_no", "modal", "inversion"];
+export interface GrammarExample extends ExampleValue { mode?: GrammarMode; note?: string; shortAnswer?: string; longAnswer?: string; set?: number /* [2026-11-25]: nº de tabla (afirmativa · negativa · pregunta de la misma situación) */ } // `note`: foco léxico, reducción o matiz · [2026-11-24] respuestas corta/larga de las interrogativas
+// [grammarModeOf · 2026-11-23]: modalidad del ejemplo — la guardada o, en reglas antiguas sin `mode`, deducida de la oración (antes todas salían «Afirmativa»)
+// `?`/`？` final → interrogativa · partícula negativa de los 7 idiomas (en, es, fr, de, it, pt, ru, zh) → negativa · resto → afirmativa
+// ponytail: heurística por palabras; «modal» e «inversión» solo si el docente las guarda · ampliar NEGATION si se añade un idioma
+const NEGATION = /n't(?!\p{L})|(?<!\p{L})(not|never|no|nicht|kein\p{L}*|non|não|ne|pas|jamais|nunca|не|нет)(?!\p{L})|[不没別别]/iu; // `\p{L}` + lookarounds: límite de palabra válido en cirílico y con tildes (`\b` solo entiende ASCII)
+export const grammarModeOf = (ex: Pick<GrammarExample, "text" | "mode">): GrammarMode =>
+  ex.mode ?? (/[?？]\s*$/.test(ex.text) ? "interrogative" : NEGATION.test(ex.text) ? "negative" : "affirmative");
+// [tableExamples · 2026-11-24 · pedido del usuario]: la tabla de la regla muestra `max` ejemplos REPARTIDOS entre afirmativa, negativa e interrogativa
+// (por turnos: A, N, I, A, N, I…; si falta una modalidad, completan las demás) → el resto se ve con «+» (modal) | [Paradigma]: Funcional (pura) | datos de la BD
+export function tableExamples<T extends Pick<GrammarExample, "text" | "mode">>(examples: readonly T[], max = 6): T[] {
+  const queues = GRAMMAR_MODE_ORDER.map((m) => examples.filter((e) => grammarModeOf(e) === m)); // Una cola por modalidad, en el orden guardado
+  const out: T[] = [];
+  while (out.length < max && queues.some((q) => q.length)) for (const q of queues) if (q.length && out.length < max) out.push(q.shift()!);
+  return out;
+}
+// [exampleTables · 2026-11-25 · «N elementos = N tablas»]: agrupa los ejemplos por su `set` (los nuevos de la IA) | sin `set` (reglas antiguas) → `null`
+//   y la vista conserva la tabla única de siempre (tableExamples) | `Map` (ES2015) conserva el orden de llegada | [Paradigma]: Funcional (pura, testeada)
+export function exampleTables<T extends Pick<GrammarExample, "set" | "text" | "mode">>(examples: readonly T[]): T[][] | null {
+  if (!examples.some((e) => e.set)) return null;
+  const groups = new Map<number, T[]>();
+  for (const e of examples) {
+    const k = e.set ?? Number.MAX_SAFE_INTEGER; // Sin número → al final
+    groups.set(k, [...(groups.get(k) ?? []), e]);
+  }
+  // [2026-11-25]: filas de cada tabla en el orden canónico (afirmativa → … → respuesta larga negativa) | `sort` estable (ES2019): conserva el orden guardado entre iguales
+  const rank = (e: T) => GRAMMAR_MODE_ORDER.indexOf(grammarModeOf(e as unknown as Pick<GrammarExample, "text" | "mode">));
+  return [...groups.entries()].sort((a, b) => a[0] - b[0]).map(([, g]) => [...g].sort((x, y) => rank(x) - rank(y)));
+}
+// [expandAnswers · 2026-11-25 · pedido del usuario «las respuestas corta y larga, positiva y negativa, como filas de la tabla»]: en reglas guardadas antes de las
+//   4 modalidades nuevas, la pregunta trae `shortAnswer`/`longAnswer` dentro → se vuelven FILAS propias (mismo `set`), positiva o negativa según empiecen por «No»
+//   (no/non/nein/não/нет/不) | sin traducción guardada → la tabla muestra «—» | [Paradigma]: Funcional (pura, testeada) | datos de la BD, nada inventado
+const NO_ANSWER = /^\s*(no|non|nein|não|nao|нет|不)(?!\p{L})/iu;
+export function expandAnswers<T extends GrammarExample>(examples: readonly T[]): GrammarExample[] {
+  return examples.flatMap((e): GrammarExample[] => {
+    if (grammarModeOf(e) !== "interrogative" || (!e.shortAnswer && !e.longAnswer)) return [e];
+    const row = (text: string, kind: "short" | "long"): GrammarExample => ({ text, translationEs: "", set: e.set, mode: `${kind}_${NO_ANSWER.test(text) ? "no" : "yes"}` as GrammarMode });
+    return [{ ...e, shortAnswer: undefined, longAnswer: undefined }, ...(e.shortAnswer ? [row(e.shortAnswer, "short")] : []), ...(e.longAnswer ? [row(e.longAnswer, "long")] : [])];
+  });
+}
+// [VISIBLE_TABLES · 2026-11-25 · pedido del usuario «8 elementos → 6 tablas en la página y las 2 que faltan en la modal»]
+export const VISIBLE_TABLES = 6;
+export interface GrammarInterference { incorrect?: string; correct?: string; explanationEs?: string; mnemonic?: string } // Foco pedagógico: error típico por calco del español
+export interface GrammarFormulaPart { label?: string; tense?: string; pattern?: string; noteEs?: string } // Prótasis / apódosis (o las dos mitades de la fórmula)
+export interface GrammarForm { pattern?: string; descriptionEs?: string; example?: string; reality?: string } // Una de las tres estructuras
+export type GrammarFormType = "affirmative" | "negative" | "interrogative";
+export interface GrammarItem { type?: string; difficulty?: string; prompt: string; distractors?: string[]; answer?: string } // Reactivo LMS derivado de la regla
+export interface GrammarRuleContent {
+  title: string;
+  explanationEs: string;
+  structure?: string;
+  examples: GrammarExample[];
+  descriptor?: string; // «Descriptor oficial #108.4»
+  interference?: GrammarInterference;
+  formula?: { pattern?: string; parts?: GrammarFormulaPart[] };
+  forms?: Partial<Record<GrammarFormType, GrammarForm>>;
+  items?: GrammarItem[];
+  // [2026-11-25 · pedido del usuario «¿Qué es? · Cómo se usa · Cuándo se aplica» + «un texto aplicando la regla»]: opcionales (espejo del Zod de NestJS)
+  whatIsEs?: string;
+  howToUseEs?: string;
+  whenToUseEs?: string;
+  reading?: GrammarReading;
+}
+export interface GrammarReading { title?: string; text: string; translationEs?: string }
 // `emoji` / `image` (data URL ≤ 256 px): apoyo visual de la ficha
 export interface VocabularyContent { lemma: string; article?: string; partOfSpeech?: string; gender?: string; plural?: string; classifier?: string; translationEs: string; ipa?: IpaValue; romanization?: string; examples: ExampleValue[]; emoji?: string; image?: string }
 export type ExampleContent = ExampleValue;
@@ -256,7 +336,12 @@ export interface TranslationContent { source: string; targetEs: string; notes?: 
 // `ruleEs` + `examples` (2026-10-23): regla fonética y frases que la aplican
 // [2026-10-24]: ficha de FONEMA (p. ej. /ɒ/) → `phoneme` (símbolo), `articulationEs` (cómo se pronuncia), `ruleEs` (cuándo se usa), `words` (palabras de ejemplo) y `examples` (frases)
 export interface PronunciationWord { text: string; ipa?: string; translationEs?: string }
-export interface PronunciationContent { text: string; ipa: IpaValue; romanization?: string; audioRef?: string; phoneme?: string; ruleEs?: string; articulationEs?: string; mouthMedia?: string; words?: PronunciationWord[]; examples?: ExampleValue[] } // [2026-11-14] mouthMedia: clave de la imagen/video de la boca
+// [Ficha completa del fonema · 2026-11-28]: bloques de /resources/fonema guardados en la BD (espejo de curriculum-content.schema.ts de NestJS)
+export interface PronunciationParts { mouth?: string; tongue?: string; lips?: string; voicing?: string; airflow?: string; duration?: string }
+export interface PronunciationSpelling { grapheme: string; example?: string; ipa?: string }
+export interface MinimalPairValue { a: string; aIpa?: string; b: string; bIpa?: string }
+export interface PronunciationException { text: string; ipa?: string; sound?: string }
+export interface PronunciationContent { text: string; ipa: IpaValue; romanization?: string; audioRef?: string; phoneme?: string; ruleEs?: string; articulationEs?: string; mouthMedia?: string; words?: PronunciationWord[]; examples?: ExampleValue[]; mouthEs?: string; articulationParts?: PronunciationParts; mistakesEs?: string[]; spellings?: PronunciationSpelling[]; pairs?: MinimalPairValue[]; exceptions?: PronunciationException[] } // [2026-11-14] mouthMedia: clave de la imagen/video de la boca // [2026-11-14] mouthMedia: clave de la imagen/video de la boca
 export interface CommonErrorContent { incorrect: string; correct: string; explanationEs: string; ruleKey?: string }
 export type ExerciseType = "multiple_choice" | "true_false" | "fill_blank" | "open_answer";
 export interface ExerciseContent { prompt: string; type: ExerciseType; options?: string[]; answerKey: string[]; explanationEs?: string; rubricKey?: string }

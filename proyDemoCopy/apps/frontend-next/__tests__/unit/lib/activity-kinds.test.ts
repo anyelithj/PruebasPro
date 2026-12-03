@@ -1,6 +1,6 @@
 // [Test activity-kinds · 2026-10-24]: estrategias de «Crear actividad» — mapeo de lo importado, ida y vuelta de ítems, validación y guardado con un ApiPort falso
 // [Patrón]: Unit Test de funciones puras + Test Double (Fake del puerto de salida) | [Principio]: DIP → se prueba el guardado sin red ni tokens
-import { ACTIVITY_KINDS, diffRows, emptyDraft, entryToItem, isCreatableKind, itemProblem, itemToEntry, mergeDraft, parseScript, rowsToConcepts, rowsToPracticeEntries, validateDraft, withReturnTo, type ApiPort, type EditApiPort } from "@/lib/activity-kinds";
+import { ACTIVITY_KINDS, diffRows, emptyDraft, entryToItem, isCreatableKind, itemProblem, itemToEntry, mergeDraft, parseScript, squareCount, rowsToConcepts, rowsToPracticeEntries, validateDraft, withReturnTo, type ApiPort, type EditApiPort } from "@/lib/activity-kinds";
 
 const ctx = { language: "en", level: "A2" };
 const src = { label: "lista.xlsx" };
@@ -129,6 +129,17 @@ describe("utilidades", () => {
     const cur = { title: "Mío", meta: { skill: "grammar", description: "" }, entries: [{ a: "1" }] };
     expect(mergeDraft(cur, { title: "Otro", meta: { skill: "vocabulary", description: "x" }, entries: [{ a: "2" }] })).toEqual({ title: "Mío", meta: { skill: "grammar", description: "x" }, entries: [{ a: "1" }, { a: "2" }] });
   });
+  it("mergeDraft reemplaza filas vacías y no duplica términos (2026-11-27)", () => {
+    const cur = { title: "", meta: {}, entries: [{ term: "", translation: "", _uid: "u1" }, { term: "dog", translation: "perro" }] };
+    const out = mergeDraft(cur, { entries: [{ term: "Dog", translation: "perro" }, { term: "cat", translation: "gato" }] });
+    expect(out.entries).toEqual([{ term: "dog", translation: "perro" }, { term: "cat", translation: "gato" }]);
+  });
+  it("squareCount: bingo n×n y parejas 2·p = n×n", () => {
+    expect(squareCount("bingo", 12)).toBe(9);
+    expect(squareCount("bingo", 16)).toBe(16);
+    expect(squareCount("memory", 10)).toBe(8);
+    expect(squareCount("flashcards", 7)).toBe(7);
+  });
   it("isCreatableKind y withReturnTo", () => {
     expect(isCreatableKind("music")).toBe(false);
     expect(isCreatableKind("grammar")).toBe(true);
@@ -197,5 +208,20 @@ describe("polyglot.edit", () => {
     expect(post).toHaveBeenCalledWith("/polyglot/concepts/c1/terms", { terms: [{ language: "en", text: "the family" }] });
     expect(del).toHaveBeenCalledWith("/polyglot/terms/t-es");
     expect(post).toHaveBeenCalledWith("/polyglot/topics/p1/concepts", expect.objectContaining({ emoji: "🐶", position: 1, gloss: "perro" }));
+  });
+});
+
+// [2026-11-20 · Dictado]: al crearse abre el EDITOR de frases (tabla IPA · traducción · audio TTS); la lectura sigue en la vista previa
+describe("lectura · destino tras crear", () => {
+  const draft = (kind: string) => ({ title: "Green transition", meta: { kind, genre: "news" }, entries: [{ text: "One. Two." }] });
+  it("dictado → /admin/activities/lectura/:id", async () => {
+    const post = jest.fn(async () => ({ id: "r1", pending: 0 }));
+    const res = await ACTIVITY_KINDS.reading.persist(draft("dictation"), ctx, { post } as unknown as ApiPort);
+    expect(res.href).toBe("/admin/activities/lectura/r1");
+  });
+  it("lectura → sin href (vista previa de siempre)", async () => {
+    const post = jest.fn(async () => ({ id: "r2", pending: 0 }));
+    const res = await ACTIVITY_KINDS.reading.persist(draft("reading"), ctx, { post } as unknown as ApiPort);
+    expect(res.href).toBeUndefined();
   });
 });

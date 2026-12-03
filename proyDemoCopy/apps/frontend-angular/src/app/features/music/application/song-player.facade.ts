@@ -37,11 +37,14 @@ export class SongPlayerFacade {
   readonly waiting = computed(() => false);
   readonly current = computed(() => (this.waiting() ? -1 : lineAt(this.lines(), this.lyricTime())));
   readonly progress = computed(() => lineProgress(this.lines()[this.current()], this.lyricTime())); // [2026-10-23]: marcador de karaoke dentro del verso
-  readonly avatar = computed<AvatarState>(() => (this.state() === 'singing' ? 'singing' : 'idle'));
+  // [2026-11-27 · «prefiero que repita el verso Aula»]: `talking` = el avatar está diciendo un verso (Repetir verso) → estado «hablando» con la boca en movimiento
+  readonly talking = signal(false);
+  readonly avatar = computed<AvatarState>(() => (this.talking() ? 'speaking' : this.state() === 'singing' ? 'singing' : 'idle'));
   private audio: HTMLAudioElement | null = null;
-  private yt: { frame: HTMLIFrameElement; listener: (e: MessageEvent) => void; raf: number; at: number; t: number; rate: number; retry: ReturnType<typeof setInterval> } | null = null; // Reproductor de YouTube vinculado
+  private yt: { frame: HTMLIFrameElement; listener: (e: MessageEvent) => void; raf: number; at: number; t: number; rate: number; retry: ReturnType<typeof setInterval>; heard: number } | null = null; // Reproductor de YouTube vinculado
   private readonly voice = inject(SpeechSynthesisService);
-  readonly sing = signal(true); // [2026-11-02]: el avatar canta la letra con la voz del navegador (se puede apagar si la pista ya trae voz)
+  // [2026-11-25 · «el micrófono en reposo debe estar apagado»]: APAGADO por defecto (la pista ya trae voz); el alumno lo enciende con el micrófono del escenario
+  readonly sing = signal(false); // [2026-11-02]: el avatar canta la letra con la voz del navegador
 
   constructor() {
     // Canción nueva → sin ancla ni ajuste
@@ -79,6 +82,20 @@ export class SongPlayerFacade {
       };
       synth.speak(u);
     });
+  }
+
+  // [sayLine · 2026-11-27]: Aula lee en voz alta el verso indicado (voz del navegador, un poco más lento) SIN mover el audio/vídeo pausado
+  // → antes «Repetir verso» saltaba en la pista y en YouTube a veces caía en otro verso | [Patrón]: Facade sobre SpeechSynthesisService | `SpeakHooks` start/end/error
+  sayLine(i: number): void {
+    const text = this.lines()[i]?.text;
+    if (!text) return;
+    const done = () => {
+      this.talking.set(false);
+      this.lipSync.level.set(0);
+    };
+    this.talking.set(true);
+    this.lipSync.level.set(0.6); // Boca abierta mientras habla (la voz del navegador no se puede analizar con WebAudio)
+    this.voice.speak(text, this.song()?.language ?? 'en', 0.8 * this.rate(), { end: done, error: done });
   }
 
   // [singAll]: canción sin pista de audio → el avatar canta toda la letra
@@ -119,6 +136,13 @@ export class SongPlayerFacade {
   // Entre mensajes (~cada 0,5 s) el tiempo se interpola con requestAnimationFrame → el marcador avanza suave | sin cargar el script de la IFrame API
   bindYouTube(frame: HTMLIFrameElement): void {
     this.unbindYouTube();
+    // [Fix 2026-11-26 · «el vídeo no se pausa en el hueco»]: la API oficial se engancha UNA vez por iframe; antes cada re-vinculación ponía ytApi = null
+    //   y un segundo `new YT.Player` sobre el mismo iframe ya no disparaba onReady → los comandos se perdían | [Principio]: Idempotencia
+    if (this.ytFrame !== frame) {
+      this.ytFrame = frame;
+      this.ytApi = null;
+      this.attachYtApi(frame); // [2026-11-25]: API oficial para pausar/reanudar en «Completa la letra»
+    }
     const hello = () => frame.contentWindow?.postMessage(JSON.stringify({ event: 'listening', id: 'aula-song', channel: 'widget' }), '*');
     const listener = (e: MessageEvent) => {
       if (e.source !== frame.contentWindow || !/^https:\/\/www\.youtube(-nocookie)?\.com$/.test(e.origin)) return;
@@ -134,9 +158,19 @@ export class SongPlayerFacade {
         | { currentTime?: number; duration?: number; playerState?: number; playbackRate?: number }
         | undefined;
       if (!info) return;
-      clearInterval(retry); // [2026-11-05]: el reproductor ya habla → basta de saludos
+      this.yt.heard = performance.now(); // [2026-11-26]: último mensaje del reproductor (el latido de abajo re-saluda si se calla)
       if (typeof info.duration === 'number' && info.duration > 0) this.duration.set(info.duration);
       if (typeof info.playbackRate === 'number' && info.playbackRate > 0) this.yt.rate = info.playbackRate;
+      // [Fix 2026-11-26 · Retención]: en pausa por hueco (`held`) el reproductor que sigue sonando recibe otra vez `pauseVideo` (máx. 1 cada 400 ms)
+      //   y su tiempo NO mueve la letra → la pausa se cumple aunque el primer comando se perdiera | [Patrón]: Retry + Guard
+      if (this.held) {
+        const advancing = info.playerState === 1 || (typeof info.currentTime === 'number' && info.currentTime > this.yt.t + 0.05);
+        if (advancing && performance.now() - this.heldPing > 400) {
+          this.heldPing = performance.now();
+          this.ytCommand('pauseVideo');
+        }
+        return;
+      }
       if (typeof info.currentTime === 'number') {
         // Sin playerState en el mensaje: si el tiempo avanzó, está sonando
         if (info.playerState === undefined && this.yt.at && info.currentTime > this.yt.t + 0.05) this.state.set('singing');
@@ -154,8 +188,13 @@ export class SongPlayerFacade {
     frame.addEventListener('load', hello);
     window.addEventListener('message', listener);
     // [Fix 2026-11-05 · avatar «En reposo» y letra quieta]: el reproductor ignora el saludo si aún no cargó su JS → se repite cada 500 ms hasta la primera respuesta (como la IFrame API oficial)
-    const retry = setInterval(hello, 500);
-    this.yt = { frame, listener, raf: 0, at: 0, t: 0, rate: 1, retry };
+    // [Fix 2026-11-26 · «la letra no tiene marcadores y el vídeo no se detiene en el hueco»]: antes el saludo se cortaba con la PRIMERA respuesta;
+    //   si el iframe se recargaba (nuevo src, API oficial que lo envuelve) YouTube dejaba de enviar el tiempo y el marcador quedaba quieto → ahora es un LATIDO:
+    //   cada 500 ms se vuelve a saludar mientras lleve > 1,5 s sin noticias | [Patrón]: Heartbeat | `performance.now()` (Web API): reloj monótono
+    const retry = setInterval(() => {
+      if (!this.yt || performance.now() - this.yt.heard > 1500) hello();
+    }, 500);
+    this.yt = { frame, listener, raf: 0, at: 0, t: 0, rate: 1, retry, heard: 0 };
     hello();
     const tick = (now: number) => {
       const yt = this.yt;
@@ -184,6 +223,71 @@ export class SongPlayerFacade {
     else this.audio.pause();
   }
 
+  // [pause / resume · 2026-11-24 · «Completa la letra»]: detener y seguir la pista sea archivo (<audio>) o vídeo de YouTube
+  // YouTube: comando `pauseVideo`/`playVideo` por postMessage (protocolo del iframe con enablejsapi=1; sin cargar la IFrame API) | [Patrón]: Adapter
+  // [Fix 2026-11-25 · «el video no se pausa en el hueco»]: (1) el comando lleva el MISMO `id`/`channel` del saludo `listening` (sin ellos el iframe
+  //   puede ignorarlo) · (2) el estado pasa a 'paused' al instante → el marcador y la letra se congelan aunque YouTube tarde en avisar
+  pause(): void {
+    if (this.audio?.src) this.audio.pause();
+    else {
+      this.held = true; // [2026-11-26]: retiene el vídeo hasta resume()
+      this.ytCommand('pauseVideo');
+    }
+    this.state.set('paused');
+    if (this.voice.supported) window.speechSynthesis.cancel();
+  }
+
+  resume(): void {
+    if (this.audio?.src) void this.audio.play().catch(() => undefined);
+    else {
+      this.held = false;
+      this.ytCommand('playVideo');
+      if (this.yt) this.yt.at = performance.now(); // Reanuda la interpolación desde ahora (sin salto del marcador)
+      this.state.set('singing');
+    }
+  }
+
+  // [ytCommand · 2026-11-25 · «el video sigue sonando en el hueco»]: primero la IFrame API OFICIAL de YouTube (player.pauseVideo(), fiable);
+  //   si aún no cargó, el mensaje `postMessage` del widget como respaldo | [Patrón]: Adapter + Fallback
+  private ytCommand(func: 'pauseVideo' | 'playVideo' | 'seekTo', args: unknown[] = []): void {
+    const api = this.ytApi;
+    if (api && typeof api[func] === 'function') {
+      (api[func] as (...a: unknown[]) => void)(...args);
+      return;
+    }
+    this.yt?.frame.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args, id: 'aula-song', channel: 'widget' }), '*');
+  }
+
+  // [attachYtApi · 2026-11-25]: carga https://www.youtube.com/iframe_api UNA vez y envuelve el iframe existente en `YT.Player` (no crea otro vídeo)
+  //   `window.onYouTubeIframeAPIReady` (contrato de la API) se encadena para no pisar a otro consumidor | [Patrón]: Lazy Loading + Adapter
+  private ytFrame: HTMLIFrameElement | null = null; // iframe al que ya se enganchó la API oficial
+  private held = false; // Vídeo retenido en pausa por un hueco de «Completa la letra»
+  private heldPing = 0; // Último reenvío de pauseVideo (ms, performance.now)
+  private ytApi: Partial<Record<'pauseVideo' | 'playVideo' | 'seekTo', unknown>> | null = null;
+  private attachYtApi(frame: HTMLIFrameElement): void {
+    type YtWindow = { YT?: { Player: new (el: HTMLIFrameElement, o: { events: { onReady: (e: { target: Record<string, unknown> }) => void } }) => unknown }; onYouTubeIframeAPIReady?: () => void };
+    const w = window as unknown as YtWindow;
+    const attach = () => {
+      try {
+        new w.YT!.Player(frame, { events: { onReady: (e) => (this.ytApi = e.target) } });
+      } catch {
+        /* Sin API: queda el respaldo por postMessage */
+      }
+    };
+    if (w.YT?.Player) return attach();
+    const prev = w.onYouTubeIframeAPIReady;
+    w.onYouTubeIframeAPIReady = () => {
+      prev?.();
+      attach();
+    };
+    if (!document.querySelector('script[src="https://www.youtube.com/iframe_api"]')) {
+      const tag = document.createElement('script'); // `createElement` (DOM): script de la API oficial
+      tag.src = 'https://www.youtube.com/iframe_api';
+      tag.async = true;
+      document.head.append(tag);
+    }
+  }
+
   // [alignTo · 2026-11-06]: «este verso se canta AHORA» → ajusta `offset` (vídeo de YouTube o letra sin tiempos fiables)
   alignTo(i: number): void {
     const start = this.lines()[i]?.start;
@@ -198,7 +302,15 @@ export class SongPlayerFacade {
 
   seekLine(i: number): void {
     const start = this.lines()[i]?.start;
-    if (!this.audio || start == null) return;
+    if (start == null) return;
+    this.held = false; // «Repetir el verso»: suelta la retención
+    // [2026-11-24]: vídeo de YouTube → `seekTo` (+ ajuste de la letra) y reproducir | «Repetir el verso» de «Completa la letra»
+    if (!this.audio?.src && this.yt) {
+      this.ytCommand('seekTo', [Math.max(0, start + this.offset()), true]);
+      this.ytCommand('playVideo');
+      return;
+    }
+    if (!this.audio) return;
     this.audio.currentTime = start;
     this.time.set(start);
     if (this.audio.paused) void this.audio.play().catch(() => undefined);
@@ -217,6 +329,8 @@ export class SongPlayerFacade {
 
   stop(): void {
     this.unbindYouTube();
+    this.held = false;
+    this.ytFrame = null;
     this.audio?.pause();
     if (this.voice.supported) window.speechSynthesis.cancel();
     this.state.set('stopped');

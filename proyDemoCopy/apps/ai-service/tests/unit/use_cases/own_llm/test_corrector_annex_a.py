@@ -11,6 +11,7 @@ from src.modules.own_llm.application.schemas.corrector_io import CorrectorInput
 from src.modules.own_llm.application.use_cases.correct_sentence import RULES_ONLY, CorrectSentenceUseCase
 from src.modules.own_llm.prompts import CORRECTOR_PROMPT, CORRECTOR_PROMPT_VERSION
 from src.shared.exceptions.custom_errors import ModelInferenceError
+from tests.unit.languages_fakes import CORRECTION_TASKS, router
 
 ASK = "Hi! I'm Aula. What's your name, and where are you from?"
 CASE_A = CorrectorInput(pregunta_previa=ASK, texto="my niece is Laura I'm on from Columbia", idioma="en", nivel="A1", tema="presentarse", origen="voz")
@@ -51,7 +52,7 @@ class FakeTranslator:
 
 
 def uc(llm: ScriptedLlm) -> CorrectSentenceUseCase:
-    return CorrectSentenceUseCase(llm, ("aula-corrector", "qwen2.5:3b"), FakeTranslator())
+    return CorrectSentenceUseCase(llm, router({"en": CORRECTION_TASKS}, base="qwen2.5:3b"), FakeTranslator())
 
 
 async def test_caso_a_exacto_con_el_modelo() -> None:

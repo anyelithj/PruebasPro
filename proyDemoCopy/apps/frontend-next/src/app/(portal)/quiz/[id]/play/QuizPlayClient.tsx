@@ -128,6 +128,7 @@ export function QuizPlayClient({ quiz }: { quiz: Quiz }) {
         selectedAnswer={selectedAnswer}
         isLocked={hasAnswered || phase === "submitting"}
         onSelect={selectAnswer}
+        language={quiz.language ?? "en"} // [2026-11-27]: voz y reconocimiento en el idioma del examen
       />
 
       {hasAnswered && lastResult && (

@@ -27,6 +27,10 @@ export interface StartGameInput {
 }
 
 const SIZE_BY_DIFFICULTY = [6, 8, 12]; // Palabras por partida según dificultad
+// [2026-11-27 · tableros cuadrados]: bingo n×n casillas · parejas 2·p = n×n cartas (8 → 4×4, 18 → 6×6) | [Patrón]: Lookup Table | [Principio]: OCP
+const SQUARE_SIZES: Readonly<Partial<Record<GameType, readonly number[]>>> = { bingo: [9, 16, 16], memory: [8, 8, 18] };
+export const sizeFor = (gameType: GameType, difficulty: number): number =>
+  (SQUARE_SIZES[gameType] ?? SIZE_BY_DIFFICULTY)[difficulty - 1];
 
 // [gapOf · 2026-11-11]: palabra que se oculta en el dictado de una frase del docente → la más larga (más informativa) | Función pura
 export const gapOf = (text: string): string =>
@@ -72,7 +76,7 @@ export class StartGameSessionUseCase {
     const vocabulary =
       mine.length >= 4 && input.gameType !== 'quick_sort' && !themed.length // [quick_sort]: necesita categorías → siempre el banco propio (CC BY) · con tema elegido → tarjetas del tema
         ? shuffle(mine)
-            .slice(0, SIZE_BY_DIFFICULTY[difficulty - 1])
+            .slice(0, sizeFor(input.gameType, difficulty))
             .map((e) => ({
               entryId: e.id,
               // [2026-11-03 · Regla obligatoria]: el juego evalúa el sustantivo CON su artículo/clasificador (singular: «der Tisch»)
@@ -80,7 +84,7 @@ export class StartGameSessionUseCase {
               translation: e.translation,
             }))
         : shuffle(themed.length >= 2 || input.gameType !== 'quick_sort' ? cards : bank.taboo)
-            .slice(0, SIZE_BY_DIFFICULTY[difficulty - 1])
+            .slice(0, sizeFor(input.gameType, difficulty))
             .map((c) => ({
               term: c.target,
               emoji: c.emoji,
@@ -124,6 +128,9 @@ export class StartGameSessionUseCase {
         content.target = one ? one.term : card.target; // Secreto: no se envía al cliente (ver toView)
         break;
       case 'chained_story':
+        // [Fix 2026-11-27 · «Social media does more good than harm» en la historia]: el banco solo tiene temas de debate → sin mazo, la historia se guía por la palabra de cada turno (sin tema)
+        content.topic = one ? one.term : null;
+        break;
       case 'debate':
       case 'random_topic':
       case 'speed_speaking':

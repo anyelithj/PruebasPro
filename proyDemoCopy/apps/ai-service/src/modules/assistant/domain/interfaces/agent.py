@@ -12,6 +12,7 @@ from typing import Any, Literal, Protocol
 from src.modules.assistant.domain.entities.conversation import Conversation
 from src.modules.assistant.domain.value_objects.language_usage import LanguageUsage
 from src.modules.assistant.domain.value_objects.screen_context import ScreenContext
+from src.shared.domain.fallback import FallbackReason
 
 AnsweredBy = Literal["faq", "manual", "llm", "engine", "none"]  # [Sprint 8.7]: «engine» = motor determinista del juego
 
@@ -33,6 +34,7 @@ class AgentReply:
     answered_by: AnsweredBy = "llm"
     game_state: dict[str, Any] | None = None  # [Sprint 8.7]: eventos de la partida (acierto, falta, objetivos) para NestJS
     language_usage: LanguageUsage | None = None  # [2026-10-28]: % de palabras del alumno en el idioma meta vs meta del nivel (solo tutor)
+    fallback_reason: FallbackReason | None = None  # [Paso 4]: por qué no respondió el modelo (solo tutor por ahora); None = sin respaldo
 
 
 class Agent(Protocol):

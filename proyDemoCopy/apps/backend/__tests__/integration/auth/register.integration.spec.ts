@@ -10,6 +10,7 @@ import { RegisterUseCase } from '../../../src/modules/auth/application/use-cases
 import { RequestPasswordResetUseCase } from '../../../src/modules/auth/application/use-cases/request-password-reset.use-case';
 import { RequestVerifyEmailUseCase } from '../../../src/modules/auth/application/use-cases/request-verify-email.use-case';
 import { ResetPasswordUseCase } from '../../../src/modules/auth/application/use-cases/reset-password.use-case';
+import { SetTwoFactorUseCase, VerifyLoginOtpUseCase } from '../../../src/modules/auth/application/use-cases/two-factor.use-cases'; // [2026-11-26]: 2FA (desde 2026-11-16) en el controlador
 import { VerifyEmailUseCase } from '../../../src/modules/auth/application/use-cases/verify-email.use-case';
 import { HttpExceptionFilter } from '../../../src/shared/filters/http-exception.filter';
 import { TransformInterceptor } from '../../../src/shared/interceptors/transform.interceptor';
@@ -42,6 +43,8 @@ describe('AuthController POST /auth/register (integration)', () => {
         { provide: OAuthLoginUseCase, useValue: { execute: jest.fn() } },
         { provide: RequestPasswordResetUseCase, useValue: { execute: jest.fn() } },
         { provide: ResetPasswordUseCase, useValue: { execute: jest.fn() } },
+        { provide: VerifyLoginOtpUseCase, useValue: { execute: jest.fn() } },
+        { provide: SetTwoFactorUseCase, useValue: { execute: jest.fn() } },
       ],
     }).compile();
 

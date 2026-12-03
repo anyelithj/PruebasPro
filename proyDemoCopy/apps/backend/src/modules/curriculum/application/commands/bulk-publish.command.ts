@@ -8,7 +8,11 @@ import {
   CURRICULUM_REPOSITORY,
   type ICurriculumRepository,
 } from '../../domain/interfaces/curriculum.repository.interface';
-import { publishSteps } from '../../domain/value-objects/review-status.vo';
+import {
+  publishSteps,
+  ReviewStatus,
+} from '../../domain/value-objects/review-status.vo';
+import { Provenance } from '../../domain/value-objects/provenance.vo';
 import {
   canApproveCurriculum,
   type CurriculumActor,
@@ -61,7 +65,14 @@ export class BulkPublishCommand {
           result.failed.push({ id, message: 'Recurso no encontrado' });
           continue; // `continue`: pasa al siguiente id sin abortar el lote
         }
-        const steps = publishSteps(item.reviewStatus, publish, item.provenance); // [] si ya está en el estado pedido → idempotente
+        // [2026-11-23 · RNF-37 con firma del ADMIN]: publicar ya exige ADMIN (Fail Fast arriba) → su clic «Publicar» ES la revisión:
+        // el paso REVIEWED queda auditado con su id y la nota de abajo (antes: «Publicados 0 de 8… un docente debe marcarlo como revisado»)
+        const steps = publishSteps(
+          item.reviewStatus,
+          publish,
+          item.provenance,
+          true,
+        ); // [] si ya está en el estado pedido → idempotente
         if (steps === null) {
           // [RNF-37]: contenido de IA sin revisar → no se publica (los demás del lote siguen)
           result.failed.push({
@@ -80,7 +91,16 @@ export class BulkPublishCommand {
           version = (
             await this.changeStatus.execute(
               id,
-              { status, expectedVersion: version },
+              {
+                status,
+                expectedVersion: version,
+                // Firma de revisión trazable en el historial cuando el contenido viene de la IA
+                note:
+                  status === ReviewStatus.REVIEWED &&
+                  item.provenance === Provenance.GENERATED
+                    ? 'Revisado y publicado por el administrador'
+                    : undefined,
+              },
               actor,
             )
           ).version;

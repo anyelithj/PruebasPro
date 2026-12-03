@@ -8,6 +8,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict
 
+from src.shared.domain.fallback import FallbackReason
+
 
 class ChatTurn(BaseModel):
     model_config = ConfigDict(frozen=True)
@@ -51,3 +53,4 @@ class ChatResponse(BaseModel):
     game: dict[str, Any] | None = None  # [Sprint 8.7]: estado de la partida (solved, violation, met, finished…)
     dialogue: dict[str, Any] | None = None  # [Sprint 9.6]: vocabulario del tema usado y corrección suave del avatar
     language_usage: LanguageUsageOut | None = None  # [2026-10-28]: solo el tutor con idioma meta ≠ español
+    motivo_respaldo: FallbackReason | None = None  # [Paso 4 · RNF-35]: por qué se usó el respaldo (tutor); null si no hubo

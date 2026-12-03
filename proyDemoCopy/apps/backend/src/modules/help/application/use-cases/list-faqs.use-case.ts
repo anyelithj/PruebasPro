@@ -10,10 +10,11 @@ import type { ListFaqsQuery } from '../dtos/faq.dto';
 export class ListFaqsUseCase {
   constructor(@InjectRepository(Faq) private readonly faqs: Repository<Faq>) {}
 
-  execute(q: ListFaqsQuery): Promise<Faq[]> {
+  // [includeArchived · 2026-11-22]: true SOLO desde la ruta ADMIN de Gestión (/help/faqs/manage) → también las archivadas, para restaurarlas
+  execute(q: ListFaqsQuery, includeArchived = false): Promise<Faq[]> {
     const qb = this.faqs
       .createQueryBuilder('f')
-      .where("f.status = 'published'")
+      .where(includeArchived ? '1 = 1' : "f.status = 'published'")
       .orderBy('f.category', 'ASC')
       .addOrderBy('f.question', 'ASC');
     if (q.locale) qb.andWhere('f.locale = :locale', { locale: q.locale });

@@ -19,12 +19,9 @@ export class CurriculumReviewedListener {
     try {
       await this.publish.execute({
         userId: e.authorId,
-        title: e.approved
-          ? `Recurso publicado: ${e.topic}`
-          : `Recurso devuelto: ${e.topic}`,
-        body: e.approved
-          ? `Tu recurso ya es visible para los estudiantes.${e.note ? ` Comentario: ${e.note}` : ''}`
-          : `Un administrador pidió cambios: ${e.note ?? 'revisa el recurso'}.`,
+        // [2026-11-26]: textos = plantilla del evento (Gestión → Notificaciones automáticas)
+        event: e.approved ? 'curriculum.approved' : 'curriculum.rejected',
+        vars: { topic: e.topic, note: e.approved ? (e.note ? `Comentario: ${e.note}` : '') : (e.note ?? 'revisa el recurso') },
         href: `/admin/curriculum/${e.itemId}`, // La campana enlaza al recurso
       });
     } catch (err) {

@@ -7,7 +7,7 @@ import { getByRole } from '@testing/a11y';
 import { SessionService } from '@core/auth/session.service';
 import { HELP_PROVIDERS } from '@features/help/help.routes';
 import FaqPage from '@features/help/presentation/pages/faq.page';
-// [Spec FaqPage]: lista pública, búsqueda instantánea con conteo anunciado, acciones solo para ADMIN y error | [Herramienta]: render() con HTTP real contra msw + sesión falsa
+// [Spec FaqPage]: lista pública, búsqueda instantánea con conteo anunciado, sin acciones de gestión (2026-11-22) y error | [Herramienta]: render() con HTTP real contra msw + sesión falsa
 
 const faqs = [
   { id: 'f1', question: '¿Cómo pido mi certificado?', answer: 'En Mis certificados.', category: 'certificados', role: 'USER', locale: 'es', manualSlug: 'estudiante', reviewedAt: '2026-10-16T00:00:00Z' },
@@ -28,20 +28,22 @@ describe('FaqPage', () => {
     expect(el.querySelector('a[href="/ayuda/manual/estudiante"]')).not.toBeNull();
   });
 
-  it('buscar filtra al teclear y anuncia el conteo', async () => {
+  it('buscar + «Filtrar» filtra y anuncia el conteo', async () => {
     const { el, fixture } = await render(FaqPage, providers('USER'));
-    const input = el.querySelector('#faq-search') as HTMLInputElement;
+    const input = el.querySelector('form[role="search"] input[type="search"]') as HTMLInputElement; // [2026-11-22]: panel común (aula-filter-panel)
     input.value = 'dinero';
     input.dispatchEvent(new Event('input'));
+    (el.querySelector('form[role="search"]') as HTMLFormElement).dispatchEvent(new Event('submit')); // «Filtrar» aplica el borrador
     await settle(fixture);
     expect(getByRole(el, 'status').textContent).toContain('1 preguntas');
     expect(el.querySelectorAll('details')).toHaveLength(1);
   });
 
-  it('ADMIN: «Nueva pregunta» y editar/archivar con el nombre de la pregunta', async () => {
+  it('ADMIN: solo lectura (crear/editar/archivar viven en Gestión → Soporte y Guía)', async () => {
     const { el } = await render(FaqPage, providers('ADMIN'));
-    expect(el.textContent).toContain('Nueva pregunta');
-    expect(el.querySelector('button[aria-label="Archivar: ¿Cómo pido mi certificado?"]')).not.toBeNull();
+    expect(el.textContent).not.toContain('Nueva pregunta');
+    expect(el.querySelector('button[aria-label^="Archivar:"]')).toBeNull();
+    expect(el.querySelector('button[aria-label^="Editar:"]')).toBeNull();
   });
 
   it('error al cargar', async () => {

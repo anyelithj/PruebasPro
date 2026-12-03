@@ -35,7 +35,8 @@ import { QuestionType } from '../../domain/entities/question.entity';
 // [Forma cruda esperada del LLM]: validada antes de mapear a AIGeneratedQuestion | [Principio]: Robustez
 interface RawAIQuestion {
   text: string;
-  type: 'multiple_choice' | 'true_false' | 'open_answer';
+  type: 'multiple_choice' | 'true_false' | 'open_answer' | 'fill_blank' | 'listening' | 'dictation' | 'speaking'; // [2026-11-30]: + destrezas
+  audioText?: string; // [2026-11-30]: lo que se escucha o se dice
   // [options opcional]: open_answer no lleva opciones | [Principio]: ISP
   options?: string[];
   correctAnswer: string;
@@ -154,7 +155,53 @@ IMPORTANTE: responde SOLO con {"questions":[...]} con ${options.amount} objetos 
     // [Marcadores genéricos, NO contenido real]: un ejemplo concreto ("capital de Francia",
     // "fotosíntesis") era copiado literalmente por modelos pequeños y contaminaba quizzes
     // de cualquier tema. El ejemplo ahora solo ilustra ESTRUCTURA | [Patrón]: Anti-anchoring
-    const schemaExample = isMultipleChoice
+    // [AUDIO_SCHEMA · 2026-11-30 · «no genera preguntas de Escucha y responde, Dictado ni Di la frase en voz alta: solo Verdadero/Falso»]:
+    //   molde de cada tipo de destreza con su `audioText` (la voz del navegador lo lee; el micrófono lo compara en speaking) | [Patrón]: Lookup Table
+    const AUDIO_SCHEMA: Partial<Record<QuestionType, string>> = {
+      [QuestionType.FILL_BLANK]: `[
+  {
+    "text": "<oración en ${languageName} con UN hueco ___ sobre el TEMA>",
+    "type": "fill_blank",
+    "correctAnswer": "<la palabra que va en el hueco>",
+    "explanation": "<por qué esa palabra (2-3 oraciones)>",
+    "feedback": "<error típico y cómo evitarlo>"
+  }
+]`,
+      [QuestionType.LISTENING]: `[
+  {
+    "audioText": "<2-3 oraciones en ${languageName} que el estudiante ESCUCHARÁ, sobre el TEMA>",
+    "text": "<pregunta en ${languageName} sobre lo que se escucha>",
+    "type": "listening",
+    "correctAnswer": "<respuesta corta (1-4 palabras) que aparece en el audio>",
+    "explanation": "<dónde está la respuesta en el audio>",
+    "feedback": "<cómo escuchar mejor este tipo de dato>"
+  }
+]`,
+      [QuestionType.DICTATION]: `[
+  {
+    "audioText": "<una oración en ${languageName} de 6-12 palabras sobre el TEMA>",
+    "text": "Escucha y escribe exactamente la frase.",
+    "type": "dictation",
+    "correctAnswer": "<la MISMA oración de audioText>",
+    "explanation": "<palabras o sonidos difíciles de la frase>",
+    "feedback": "<consejo para el dictado>"
+  }
+]`,
+      [QuestionType.SPEAKING]: `[
+  {
+    "audioText": "<una oración en ${languageName} de 5-10 palabras sobre el TEMA para decir en voz alta>",
+    "text": "Di la frase en voz alta.",
+    "type": "speaking",
+    "correctAnswer": "<la MISMA oración de audioText>",
+    "explanation": "<sonidos clave de la frase>",
+    "feedback": "<consejo de pronunciación>"
+  }
+]`,
+    };
+    const audioSchema = AUDIO_SCHEMA[type];
+    const schemaExample = audioSchema
+      ? audioSchema
+      : isMultipleChoice
       ? `[
   {
     "text": "<pregunta concreta y verificable sobre el TEMA>",
@@ -210,15 +257,21 @@ IMPORTANTE: responde SOLO con {"questions":[...]} con ${options.amount} objetos 
       `1. ${langInstruction}`,
       `2. Devuelve SOLO un array JSON válido. Sin texto antes ni después, sin markdown, sin "\\\`\\\`\\\`json".`,
       `3. Exactamente ${options.amount} elementos en el array.`,
-      isOpenAnswer
+      audioSchema
+        ? `4. ${type}: NO incluyas "options".${type === QuestionType.FILL_BLANK ? ' El "text" lleva exactamente un ___ y "correctAnswer" es la palabra del hueco.' : ` "audioText" es obligatorio y va en ${languageName}.`}${type === QuestionType.DICTATION || type === QuestionType.SPEAKING ? ' "correctAnswer" es EXACTAMENTE el mismo texto que "audioText".' : ''}`
+        : isOpenAnswer
         ? '4. open_answer: NO incluyas el campo "options". La "correctAnswer" es la respuesta modelo redactada (1-3 oraciones).'
         : '4. Cada pregunta debe ser coherente: la "correctAnswer" debe estar literalmente entre las "options".',
-      isMultipleChoice
+      audioSchema
+        ? `5. TIPO ${type} en TODAS las preguntas (nunca true_false ni multiple_choice).`
+        : isMultipleChoice
         ? '5. multiple_choice: exactamente 4 opciones, claramente distinguibles, una sola correcta. Distractores plausibles pero incorrectos.'
         : isOpenAnswer
           ? '5. open_answer: pregunta de desarrollo; sin opciones. La respuesta modelo debe ser concreta y evaluable.'
           : '5. true_false: options siempre ["true", "false"]. correctAnswer es "true" o "false".',
-      isMultipleChoice
+      audioSchema
+        ? '5b. La "correctAnswer" debe contener el CONTENIDO real, nunca etiquetas genéricas.'
+        : isMultipleChoice
         ? '5b. Cada opción y la "correctAnswer" deben contener el CONTENIDO REAL de la respuesta (ej. "París"), NUNCA etiquetas genéricas como "Opción A", "Opción B", "A)", "Respuesta 1" ni letras sueltas. La "correctAnswer" debe ser idéntica (carácter por carácter) a una de las "options".'
         : isOpenAnswer
           ? '5b. La "correctAnswer" debe contener el CONTENIDO real de la respuesta, nunca etiquetas genéricas.'
@@ -311,9 +364,20 @@ IMPORTANTE: responde SOLO con {"questions":[...]} con ${options.amount} objetos 
       QuestionType.MULTIPLE_CHOICE,
       QuestionType.TRUE_FALSE,
       QuestionType.OPEN_ANSWER,
+      QuestionType.FILL_BLANK, // [2026-11-30]: + destrezas (antes se convertían en V/F)
+      QuestionType.LISTENING,
+      QuestionType.DICTATION,
+      QuestionType.SPEAKING,
     ];
-    if (typeof obj.type !== 'string' || !validTypes.includes(obj.type)) {
+    // [2026-11-30]: el docente pidió un tipo → manda sobre el que invente el modelo (antes «Dictado» llegaba como true_false)
+    if (options.type || typeof obj.type !== 'string' || !validTypes.includes(obj.type)) {
       obj.type = options.type ?? QuestionType.MULTIPLE_CHOICE;
+    }
+    if (typeof obj.audioText === 'string') obj.audioText = unwrapAngle(obj.audioText);
+    // Dictado y speaking: la respuesta es la frase del audio (y al revés si el modelo solo dio una de las dos)
+    if (obj.type === QuestionType.DICTATION || obj.type === QuestionType.SPEAKING) {
+      const said = [obj.audioText, obj.correctAnswer].find((v): v is string => typeof v === 'string' && v.trim().length > 0);
+      if (said) obj.audioText = obj.correctAnswer = said;
     }
 
     // 3. [explanation/feedback ausentes]: metadatos pedagógicos opcionales — vacío en vez de descartar
@@ -430,9 +494,7 @@ IMPORTANTE: responde SOLO con {"questions":[...]} con ${options.amount} objetos 
       typeof obj.text === 'string' &&
       obj.text.trim().length > 0 &&
       typeof obj.type === 'string' &&
-      (obj.type === 'multiple_choice' ||
-        obj.type === 'true_false' ||
-        obj.type === 'open_answer') &&
+      ['multiple_choice', 'true_false', 'open_answer', 'fill_blank', 'listening', 'dictation', 'speaking'].includes(obj.type) && // [2026-11-30]
       typeof obj.correctAnswer === 'string' &&
       obj.correctAnswer.trim().length > 0 &&
       typeof obj.explanation === 'string' &&
@@ -448,6 +510,11 @@ IMPORTANTE: responde SOLO con {"questions":[...]} con ${options.amount} objetos 
       return false;
     }
 
+    // [Destrezas · 2026-11-30]: listening/dictado/speaking exigen su `audioText` · completar exige UN hueco ___ | [Patrón]: Type-specific Gate
+    if (['listening', 'dictation', 'speaking'].includes(obj.type as string))
+      return typeof obj.audioText === 'string' && obj.audioText.trim().length > 3 && !this.isPlaceholderLabel(obj.audioText) && !this.isPlaceholderLabel(obj.correctAnswer as string);
+    if (obj.type === 'fill_blank')
+      return ((obj.text as string).match(/_{2,}/g) ?? []).length === 1 && !this.isPlaceholderLabel(obj.correctAnswer as string);
     // [open_answer]: sin opciones; basta una respuesta modelo con contenido real | [Patrón]: Type-specific Gate
     if (obj.type === 'open_answer') {
       return !this.isPlaceholderLabel(obj.correctAnswer as string);
@@ -507,16 +574,13 @@ IMPORTANTE: responde SOLO con {"questions":[...]} con ${options.amount} objetos 
     raw: RawAIQuestion,
     options: GenerateAIQuestionsOptions,
   ): AIGeneratedQuestion {
-    const type =
-      raw.type === 'true_false'
-        ? QuestionType.TRUE_FALSE
-        : raw.type === 'open_answer'
-          ? QuestionType.OPEN_ANSWER
-          : QuestionType.MULTIPLE_CHOICE;
+    // [2026-11-30]: el valor crudo ya es uno de los de QuestionType (validado arriba) → se conserva (antes todo lo desconocido pasaba a opción múltiple)
+    const type = (Object.values(QuestionType) as string[]).includes(raw.type) ? (raw.type as QuestionType) : QuestionType.MULTIPLE_CHOICE;
+    const noOptions = type !== QuestionType.MULTIPLE_CHOICE && type !== QuestionType.TRUE_FALSE; // Abierta, completar y destrezas: sin opciones
     // [open_answer sin opciones]: array vacío; el resto asegura correctAnswer ∈ options | [Patrón]: Self-healing
     const rawOpts = raw.options ?? [];
     const opts =
-      type === QuestionType.OPEN_ANSWER
+      noOptions
         ? []
         : rawOpts.includes(raw.correctAnswer)
           ? rawOpts
@@ -531,6 +595,7 @@ IMPORTANTE: responde SOLO con {"questions":[...]} con ${options.amount} objetos 
       language: options.language ?? DEFAULT_LANGUAGE,
       explanation: raw.explanation.trim(),
       feedback: raw.feedback.trim(),
+      ...(raw.audioText?.trim() ? { audioText: raw.audioText.trim() } : {}), // [2026-11-30]
       provider: this.id,
     };
   }

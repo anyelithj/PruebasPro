@@ -72,6 +72,6 @@ async def test_un_saludo_no_trae_material_ni_historial_inventado() -> None:
 
     conv.append(Message.user("hola"))
     retriever = RAGRetriever(None)
-    await TutorAgent(llm, retriever).reply(conv, "hola", "en")
-    prompt = llm.calls[0]["prompt"]
-    assert "sin material del curso" in prompt and "es el primer mensaje" in prompt
+    reply = await TutorAgent(llm, retriever).reply(conv, "hola", "en")
+    # [2026-11-24]: el saludo ya no llega al LLM (respuesta determinista) → ni material ni historial ni temas inventados
+    assert llm.calls == [] and reply.sources == [] and reply.text.startswith("Hola!")

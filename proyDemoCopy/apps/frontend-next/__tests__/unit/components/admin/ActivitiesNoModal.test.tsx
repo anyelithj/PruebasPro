@@ -16,7 +16,7 @@ describe("RowActions confirm=inline", () => {
   it("confirma dentro de la fila, sin role=dialog, y ejecuta el borrado", async () => {
     const onDelete = jest.fn(async () => ({ ok: true as const }));
     render(<RowActions title="Café" deleteTitle="Eliminar «Café»" onDelete={onDelete} confirm="inline" />);
-    fireEvent.click(screen.getByRole("button", { name: "Eliminar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Eliminar: Café" })); // [2026-11-18]: modo icono por defecto → nombre accesible = acción + registro
     expect(screen.queryByRole("dialog")).toBeNull();
     const group = screen.getByRole("group", { name: "Eliminar «Café»" });
     expect(group).toHaveTextContent("¿Eliminar «Café»?");

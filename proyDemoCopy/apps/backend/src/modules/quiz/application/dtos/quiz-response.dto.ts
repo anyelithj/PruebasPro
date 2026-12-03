@@ -18,6 +18,7 @@ export class QuestionPublicDto {
   @ApiProperty({ required: false }) timeLimitSeconds?: number;
   @ApiProperty({ required: false }) explanation?: string;
   @ApiProperty({ required: false }) feedback?: string;
+  @ApiProperty({ required: false }) audioText?: string | null; // [2026-11-27]: lo que se escucha o se dice
 }
 
 // [Variante con respuesta correcta]: solo para author/admin o tras finalizar sesión

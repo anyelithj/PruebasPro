@@ -31,13 +31,15 @@ export function ChangePasswordForm() {
           <Field id="currentPassword" label={p.currentPassword} error={errors.currentPassword} required>
             <PasswordInput id="currentPassword" name="currentPassword" autoComplete="current-password" required {...ariaFor("currentPassword", errors.currentPassword)} />
           </Field>
-          <Field id="newPassword" label={p.newPassword} hint={p.passwordRule} error={errors.newPassword} required>
+          <Field id="newPassword" label={p.newPassword} error={errors.newPassword} required>
             <PasswordInput id="newPassword" name="newPassword" autoComplete="new-password" minLength={8} maxLength={128} required aria-describedby="newPassword-hint" {...ariaFor("newPassword", errors.newPassword)} />
           </Field>
           <Field id="confirmPassword" label={p.confirmPassword} error={errors.confirmPassword} required>
             <PasswordInput id="confirmPassword" name="confirmPassword" autoComplete="new-password" maxLength={128} required {...ariaFor("confirmPassword", errors.confirmPassword)} />
           </Field>
         </div>
+        {/* [2026-11-26 · pedido del usuario]: la regla de la contraseña sale de la columna (descuadraba los 3 campos) y va en su propia fila, a todo el ancho */}
+        <p id="newPassword-hint" className="type-meta text-muted-foreground">{p.passwordRule}</p>
         <button type="submit" disabled={pending} aria-busy={pending} className="btn btn-primary w-full md:ml-auto md:w-64">{/* [2026-10-24]: a la derecha en escritorio (la tarjeta ahora es ancha) */}
           {pending ? p.saving : p.changePassword}
         </button>

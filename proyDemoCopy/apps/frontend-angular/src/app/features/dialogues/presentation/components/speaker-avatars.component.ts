@@ -11,6 +11,7 @@ import type {
   imports: [AvatarStageComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
+  // [2026-11-26 · pedido del usuario]: el rol que interpreta el alumno se dibuja con SU avatar (al cambiar de rol, el avatar cambia de lado); el otro sigue siendo «Aula»
   template: `
     <div class="grid grid-cols-2 gap-3">
       <aula-avatar-stage
@@ -19,6 +20,7 @@ import type {
         [labels]="labels()"
         [name]="names()[0] + (userRole() === 'A' ? ' · ' + youLabel() : '')"
         [size]="96"
+        [character]="userRole() === 'A' ? 'user' : 'aula'"
       />
       <aula-avatar-stage
         [state]="stateOf('B')"
@@ -27,6 +29,7 @@ import type {
         [name]="names()[1] + (userRole() === 'B' ? ' · ' + youLabel() : '')"
         [size]="96"
         variant="alt"
+        [character]="userRole() === 'B' ? 'user' : 'aula'"
       />
     </div>
   `,

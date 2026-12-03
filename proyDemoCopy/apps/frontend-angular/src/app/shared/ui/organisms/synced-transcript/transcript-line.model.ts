@@ -12,6 +12,18 @@ export interface TranscriptLine {
   readonly note?: string | null; // Corrección suave del avatar (conversación)
   readonly noteFix?: string | null; // [2026-11-09]: frase corregida → se resalta lo que cambió (rojo = tuyo, verde = correcto)
   readonly noteLabel?: string | null; // «Mejor así:»
+  readonly wordTiming?: ReadonlyArray<readonly [number, number]> | null; // [2026-11-22 · karaoke]: (inicio, fin) por palabra, fracción 0–1 de la línea
+}
+
+// [sungWords · 2026-11-22 · karaoke]: cuántas palabras de la línea ya empezaron a sonar con avance `p` (0–1) | Función pura
+//   con marcas reales (una por palabra visible) → palabras cuyo inicio ya pasó · sin marcas (o desparejadas) → reparto por letras (estimación de 2026-11-10)
+export function sungWords(words: readonly string[], p: number, timing?: ReadonlyArray<readonly [number, number]> | null): number {
+  if (p <= 0) return 0;
+  if (p >= 1) return words.length;
+  if (timing && timing.length === words.length) return timing.filter(([start]) => start <= p).length;
+  const total = words.reduce((n, x) => n + x.length + 1, 0);
+  let acc = 0;
+  return words.findIndex((x) => (acc += x.length + 1) / total >= p) + 1; // `+ 1`: la palabra en curso ya se marca
 }
 
 // [lineProgress · 2026-10-23]: avance 0–1 dentro de la línea actual (marcador de karaoke palabra a palabra); null si la línea no tiene inicio y fin | Función pura

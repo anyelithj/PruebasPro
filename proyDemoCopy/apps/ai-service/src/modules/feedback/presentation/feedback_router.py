@@ -27,6 +27,7 @@ from src.modules.feedback.application.use_cases.generate_feedback import (
 from src.modules.feedback.application.use_cases.generate_study_plan import (
     GenerateStudyPlanUseCase,
 )
+from src.modules.model_router.infrastructure.routing_config import get_model_router  # [Paso 4b]
 from src.modules.feedback.infrastructure.clients.ollama_client import OllamaClient
 from src.modules.feedback.infrastructure.clients.rag_retriever import get_rag_retriever
 from src.shared.dependencies.auth_deps import CurrentUserDep
@@ -40,7 +41,7 @@ def _get_ollama() -> OllamaClient:
 
 
 def get_generate_feedback() -> GenerateFeedbackUseCase:
-    return GenerateFeedbackUseCase(_get_ollama(), get_rag_retriever())  # Mismo índice que el tutor
+    return GenerateFeedbackUseCase(_get_ollama(), get_rag_retriever(), get_model_router())  # Mismo índice que el tutor
 
 
 def get_analyze_weaknesses() -> AnalyzeWeaknessesUseCase:

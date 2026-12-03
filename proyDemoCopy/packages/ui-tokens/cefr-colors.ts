@@ -22,3 +22,15 @@ export const NEUTRAL_LEVEL_COLOR: CefrColor = { color: "#6D28D9", deep: "#2A0D7A
 // [cefrColor]: nivel desconocido o null → color de marca | `Object.hasOwn` (ES2022) evita claves heredadas del prototipo
 export const cefrColor = (level: string | null | undefined): CefrColor =>
   level && Object.hasOwn(CEFR_COLORS, level) ? CEFR_COLORS[level as CefrLevel] : NEUTRAL_LEVEL_COLOR;
+
+// [CARD_LEVEL_COLORS · 2026-11-18]: paleta de las TARJETAS de catálogo (tint-card: Exámenes, Cursos, Recursos, Actividades) SIN verde
+// A1 (verde) → naranja y A2 (verde azulado) → cian; B1–C2 iguales al mapa MCER | los certificados siguen con CEFR_COLORS (no se tocan)
+// `{ ...obj, k: v }` (ES2018 spread): copia el mapa y sustituye solo dos niveles | [Patrón]: Design Token (variante) | [Principio]: DRY + OCP
+export const CARD_LEVEL_COLORS: Readonly<Record<CefrLevel, CefrColor>> = Object.freeze({
+  ...CEFR_COLORS,
+  A1: { color: "#F97316", deep: "#9A3412" },
+  A2: { color: "#0891B2", deep: "#164E63" },
+});
+
+export const cardLevelColor = (level: string | null | undefined): CefrColor =>
+  level && Object.hasOwn(CARD_LEVEL_COLORS, level) ? CARD_LEVEL_COLORS[level as CefrLevel] : NEUTRAL_LEVEL_COLOR;

@@ -8,6 +8,7 @@ import {
 import { Category } from '../value-objects/category.vo';
 import { Difficulty } from '../value-objects/difficulty.vo';
 import { Language } from '../value-objects/language.vo';
+import type { ExamStatsRaw } from '../exam-stats'; // [2026-11-19]: conteos de las tarjetas de Gestión → Exámenes
 // [Port repositorio Quiz/Session]: contrato Domain → Infrastructure | [Patrón]: Repository + Port (Hexagonal) | [Principio]: DIP + ISP | [Paradigma]: POO
 
 export const QUIZ_REPOSITORY = Symbol('QUIZ_REPOSITORY');
@@ -81,4 +82,6 @@ export interface IQuizRepository {
   listAttempts(userId: string, quizId: string): Promise<QuizSession[]>;
   findExam(where: { kind: 'final'; courseId: string } | { kind: 'level'; language: Language; cefrLevel: string }): Promise<Quiz | null>;
   listSessionsByUser(userId: string, limit?: number): Promise<QuizSession[]>;
+  // [2026-11-19]: conteos agregados para Gestión → Exámenes (un solo viaje por tabla, `COUNT(*) FILTER` de PostgreSQL)
+  examStatsRaw(): Promise<ExamStatsRaw>;
 }

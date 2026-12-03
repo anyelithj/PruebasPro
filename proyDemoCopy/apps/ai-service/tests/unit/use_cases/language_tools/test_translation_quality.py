@@ -12,6 +12,7 @@ from src.modules.language_tools.application.use_cases.translate_text import DETE
 from src.modules.language_tools.domain.translation_rules import is_acceptable, normalize_spanish, quick_translation
 from src.modules.language_tools.infrastructure.translation_cache import TranslationCache
 from src.shared.domain.llm_output import looks_like_json, parse_translation
+from src.modules.model_router.domain.router import ModelRouter
 
 SRC_MEAT = "I like ground meat spicy, with vegetables served in little tacos."
 RAW_MEAT = '{"I like ground meat spicy, with vegetables served in little tacos.": "Me gusta el carne molida picante, con verduras servidas en taquitos."}'
@@ -93,30 +94,30 @@ def test_control_de_calidad_con_las_traducciones_del_reporte():
 
 async def test_traduccion_json_cruda_se_limpia_y_corrige():
     llm = QueueLlm(RAW_MEAT)
-    res = await TranslateTextUseCase(llm, "m").execute(TranslateRequest(text=SRC_MEAT, source="en"))
+    res = await TranslateTextUseCase(llm, ModelRouter.single("m")).execute(TranslateRequest(text=SRC_MEAT, source="en"))
     assert res.translation == "Me gusta la carne molida picante, con verduras servidas en taquitos." and llm.calls == 1
     assert "carne molida" in llm.systems[0]  # Glosario inyectado en el prompt
 
 
 async def test_yes_no_llama_al_llm():
     llm = QueueLlm()
-    res = await TranslateTextUseCase(llm, "m").execute(TranslateRequest(text="yes", source="en"))
+    res = await TranslateTextUseCase(llm, ModelRouter.single("m")).execute(TranslateRequest(text="yes", source="en"))
     assert res.translation == "sí" and res.model == DETERMINISTIC and llm.calls == 0
 
 
 async def test_mala_traduccion_reintenta_una_vez_y_si_insiste_queda_no_disponible():
     bad = {"translation": "jalones, aguacates, alubias"}
     llm = QueueLlm(bad, bad)
-    res = await TranslateTextUseCase(llm, "m").execute(TranslateRequest(text="jalapeños, olives, onions", source="en"))
+    res = await TranslateTextUseCase(llm, ModelRouter.single("m")).execute(TranslateRequest(text="jalapeños, olives, onions", source="en"))
     assert llm.calls == 2 and res.translation == "" and res.model == UNAVAILABLE
     assert "IMPORTANTE" in llm.systems[1]  # El reintento lleva la orden estricta
     ok = QueueLlm(bad, {"translation": "jalapeños, aceitunas, cebollas"})
-    assert (await TranslateTextUseCase(ok, "m").execute(TranslateRequest(text="jalapeños, olives, onions", source="en"))).translation == "jalapeños, aceitunas, cebollas"
+    assert (await TranslateTextUseCase(ok, ModelRouter.single("m")).execute(TranslateRequest(text="jalapeños, olives, onions", source="en"))).translation == "jalapeños, aceitunas, cebollas"
 
 
 async def test_cache_evita_la_segunda_llamada():
     llm = QueueLlm({"translation": "Me gusta el pico de gallo"})
-    uc = TranslateTextUseCase(llm, "m", TranslationCache())
+    uc = TranslateTextUseCase(llm, ModelRouter.single("m"), TranslationCache())
     for _ in range(2):
         res = await uc.execute(TranslateRequest(text="I like rooster's beak", source="en"))
     assert res.translation == "Me gusta el pico de gallo" and llm.calls == 1
@@ -128,7 +129,7 @@ async def test_lineas_del_reporte_en_lote_limpian_json_y_rellenan_lo_dudoso():
     lines = [SRC_MEAT, "It includes tomato, red and green peppers, onion and cilantro.", "yes", "Bell pepper", "I add jalapeños, olives, onions."]
     batch = {"translations": [RAW_MEAT, RAW_ARRAY, "Agrego jalones, aguacates, alubias."]}
     llm = QueueLlm(batch, {"translation": "Agrego jalapeños, aceitunas, cebollas."})
-    out = await EnrichLinesUseCase(TranslateTextUseCase(llm, "m"), FakePhonetizer()).execute(LinesRequest(lines=lines, language="en"))
+    out = await EnrichLinesUseCase(TranslateTextUseCase(llm, ModelRouter.single("m")), FakePhonetizer()).execute(LinesRequest(lines=lines, language="en"))
     assert [x.translation for x in out.lines] == [
         "Me gusta la carne molida picante, con verduras servidas en taquitos.",
         "Incluye tomate, pimientos rojos y verdes, cebolla y cilantro.",
@@ -141,7 +142,7 @@ async def test_lineas_del_reporte_en_lote_limpian_json_y_rellenan_lo_dudoso():
 
 async def test_lote_como_diccionario_por_frase():
     llm = QueueLlm({"Where do you live?": "¿Dónde vives?", "Do you like it?": "¿Te gusta?"})
-    out = await EnrichLinesUseCase(TranslateTextUseCase(llm, "m"), FakePhonetizer()).execute(
+    out = await EnrichLinesUseCase(TranslateTextUseCase(llm, ModelRouter.single("m")), FakePhonetizer()).execute(
         LinesRequest(lines=["Where do you live?", "Do you like it?"], language="en")
     )
     assert [x.translation for x in out.lines] == ["¿Dónde vives?", "¿Te gusta?"] and llm.calls == 1

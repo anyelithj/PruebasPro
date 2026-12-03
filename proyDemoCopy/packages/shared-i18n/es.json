@@ -42,8 +42,9 @@
     "favorites": "Mis favoritos",
     "exams": "Exámenes",
     "feedback": "Feedback IA",
-    "tutor": "Tutor IA",
+    "tutor": "Asistentes IA",
     "writing": "Corrector de ortografía",
+    "assessment": "Evaluación",
     "studyPlan": "Plan de estudio",
     "progress": "Progreso",
     "profile": "Mi perfil",
@@ -84,7 +85,7 @@
       "sepia": "Sepia",
       "hcontrast": "Alto Contraste",
       "deepfocus": "Deep Focus",
-      "vr": "VR Inmersivo"
+      "vr": "Nocturno inmersivo"
     },
     "themesShort": {
       "light": "Claro",
@@ -92,7 +93,7 @@
       "sepia": "Sepia",
       "hcontrast": "Contraste",
       "deepfocus": "Focus",
-      "vr": "VR"
+      "vr": "Inmersivo"
     },
     "languages": {
       "es": "Español",
@@ -109,6 +110,16 @@
     "RU": "Ruso"
   },
   "topbar": {
+    "newCount": "{n} nuevas",
+    "markRead": "Marcar leídas",
+    "tabAll": "Todas",
+    "tabUnread": "No leídas",
+    "open": "Abrir",
+    "dismiss": "Descartar",
+    "dismissLabel": "Descartar: {title}",
+    "history": "Ver historial completo",
+    "preferences": "Preferencias",
+    "categories": {"announcements": "Notificaciones", "exams": "Exámenes", "courses": "Cursos", "content": "Recursos", "community": "Comunidad", "reports": "Reportes", "account": "Cuenta", "system": "Sistema"},
     "search": "Buscar cursos…",
     "searchLabel": "Buscar en la plataforma",
     "notifications": "Notificaciones",
@@ -159,15 +170,15 @@
   "publicNav": {
     "features": "Características",
     "roles": "Roles",
-    "courses": "Cursos",
+    "courses": "Idiomas",
     "how": "Cómo funciona",
     "contact": "Contacto",
     "login": "Iniciar sesión",
     "register": "Registrarse",
     "home": "Inicio",
     "levels": "Niveles",
-    "pricing": "Planes",
-    "faq": "FAQ"
+    "pricing": "Precios",
+    "faq": "Preguntas"
   },
   "landing": {
     "pill": "7 idiomas · Niveles MCER A1–C2",
@@ -193,11 +204,11 @@
     "card1Sub": "Francés · Gramática",
     "card2Title": "Corrección lista",
     "card2Sub": "Repasa: present perfect",
-    "coursesEyebrow": "Cursos de idiomas",
-    "coursesTitle": "Elige el idioma que quieres aprender",
-    "coursesLead": "Cursos por niveles MCER de A1 a C2 con gramática, vocabulario, lectura, escucha, escritura y conversación.",
+    "coursesEyebrow": "Plan de Estudios Internacional",
+    "coursesTitle": "Idiomas disponibles en la cátedra",
+    "coursesLead": "Cursos estructurados por lingüistas nativos y alineados con las normas fonológicas de cada comunidad idiomática.",
     "coursesLevels": "Niveles disponibles",
-    "coursesCta": "Ver cursos",
+    "coursesCta": "Explorar cursos",
     "coursesCount": {
       "one": "{n} curso publicado",
       "other": "{n} cursos publicados"
@@ -205,31 +216,31 @@
     "courses": {
       "EN": {
         "name": "Inglés",
-        "text": "El idioma de los negocios, la ciencia y los viajes: conversación, gramática y preparación de exámenes."
+        "text": "Énfasis en Received Pronunciation (UK) y General American (US) con transcripción IPA contrastiva."
       },
       "FR": {
         "name": "Francés",
-        "text": "Pronunciación, conjugación y cultura francófona, desde las primeras frases hasta el debate."
+        "text": "Dominio exhaustivo de fonética nasal, ritmo acentual, enchaînement y liaisons obligatorias."
       },
       "DE": {
         "name": "Alemán",
-        "text": "Casos, orden de la frase y vocabulario práctico para estudiar o trabajar en países de habla alemana."
+        "text": "Gramática estructural, casos de declinación (Nom/Akk/Dat/Gen) y léxico técnico profesional."
       },
       "ES": {
         "name": "Español",
-        "text": "Español como lengua extranjera, con las variantes de España y de América Latina."
+        "text": "Redacción científica, oratoria jurídica y acreditación DELE / SIELE institucional."
       },
       "PT": {
         "name": "Portugués",
-        "text": "Portugués de Brasil y de Portugal, con énfasis en comprensión oral y conversación."
+        "text": "Módulos que cubren de manera paralela las variantes normativas de Lisboa (Europeo) y Brasil."
       },
       "ZH": {
         "name": "Chino mandarín",
-        "text": "Pinyin, tonos y caracteres frecuentes con práctica guiada desde cero."
+        "text": "Pinyin, tonos y caracteres frecuentes con práctica guiada desde cero hacia el HSK."
       },
       "RU": {
         "name": "Ruso",
-        "text": "Alfabeto cirílico, casos y conversación cotidiana paso a paso."
+        "text": "Inmersión al alfabeto cirílico, palatalización y el sistema de aspectos verbales."
       }
     },
     "featuresEyebrow": "Características",
@@ -302,110 +313,189 @@
         "cta": "Acceder como admin"
       }
     ],
-    "howEyebrow": "Cómo funciona",
-    "howTitle": "Aprende un idioma en 3 pasos",
+    "howEyebrow": "Secuencia Pedagógica",
+    "howTitle": "Cómo funciona tu aprendizaje",
     "steps": [
       {
-        "title": "Regístrate",
-        "text": "Crea tu cuenta y elige el idioma que quieres aprender."
+        "title": "Elige idioma y nivel",
+        "text": "Diagnóstico inicial adaptativo de competencias lingüísticas o selección directa autónoma desde A1 hasta C2 según tus antecedentes formativos."
       },
       {
-        "title": "Practica a tu nivel",
-        "text": "Resuelve ejercicios de tu nivel MCER en la competencia que quieras reforzar."
+        "title": "Aprende con cursos y actividades",
+        "text": "Gramática contrastiva explicativa, lecturas guiadas con rigor semántico y matrices léxicas políglotas estructuradas por contextos de uso real."
       },
       {
-        "title": "Corrige y repasa",
-        "text": "Entiende cada error y repásalo en el momento adecuado para no olvidarlo."
+        "title": "Practica con IA local",
+        "text": "Conversación oral socrática y análisis fonético de formantes en vivo sin latencia. Corrección de articulación labial y prosodia nativa."
+      },
+      {
+        "title": "Certifícate con validez oficial",
+        "text": "Exámenes sumativos alineados estrictamente al MCER con sellado criptográfico, trazabilidad académica y código de verificación pública QR."
       }
     ],
-    "ctaTitle": "Empieza a aprender idiomas con {brand}",
-    "ctaText": "Siete idiomas, seis niveles MCER y correcciones que se entienden.",
-    "ctaButton": "Crear cuenta gratis →",
-    "footerAbout": "Plataforma para aprender idiomas por niveles MCER, con IA usada solo cuando aporta valor.",
-    "footerProduct": "Producto",
+    "ctaTitle": "¿Listo para alcanzar tu fluidez en idiomas con soberanía digital?",
+    "ctaText": "Comienza tu diagnóstico pedagógico sin costo hoy mismo. Practica pronunciación científica, interactúa con tutores socráticos y avanza con rigor hacia la certificación MCER.",
+    "ctaButton": "Crear cuenta gratis ahora",
+    "footerAbout": "Plataforma académica y de acreditación lingüística adaptada al Marco Común Europeo de Referencia (MCER). Formación de rigor institucional orientada a la excelencia comunicativa y fonética.",
+    "footerProduct": "Plataforma",
     "footerAccount": "Cuenta",
-    "footerContact": "Contacto",
+    "footerContact": "Soporte e Institución",
     "footerRights": "Proyecto educativo y de portafolio.",
-    "levelsEyebrow": "Niveles MCER",
-    "levelsTitle": "De tus primeras frases a la maestría",
-    "levelsLead": "El Marco Común Europeo de Referencia ordena el aprendizaje en seis niveles; cada curso indica el suyo.",
+    "levelsEyebrow": "Marco Normativo Internacional",
+    "levelsTitle": "Niveles del Marco Común Europeo (MCER)",
+    "levelsLead": "Estandarización rigurosa de descriptores de competencia comunicativa (CEFR) adoptada por instituciones académicas de todo el mundo.",
     "levels": {
-      "A1": "Acceso: presentarte y frases de uso inmediato.",
-      "A2": "Plataforma: rutinas, compras y conversaciones sencillas.",
-      "B1": "Umbral: viajes, opiniones y textos claros.",
-      "B2": "Avanzado: debates, artículos y fluidez con nativos.",
-      "C1": "Dominio operativo: textos complejos y uso profesional.",
-      "C2": "Maestría: matices, ironía y precisión casi nativa."
+      "A1": "Acceso: Comprender y utilizar expresiones cotidianas de uso muy frecuente y frases sencillas destinadas a satisfacer necesidades de tipo inmediato.",
+      "A2": "Plataforma: Comunicarte en tareas sencillas y habituales que requieren intercambios simples y directos de información sobre actividades rutinarias.",
+      "B1": "Umbral: Desenvolverte en la mayor parte de situaciones de viaje, describir experiencias pasadas, acontecimientos, sueños, deseos y aspiraciones.",
+      "B2": "Avanzado: Entender las ideas principales de textos complejos, interactuar con hablantes nativos con suficiente fluidez y naturalidad sin tensión.",
+      "C1": "Dominio Operativo: Expresarte con fluidez espontánea y uso flexible y eficaz del idioma para fines sociales, académicos y profesionales de alta exigencia.",
+      "C2": "Maestría: Comprender con facilidad prácticamente todo lo que oyes o lees y matizar expresiones con precisión equiparable a un hablante culto bilingüe."
     },
-    "aiEyebrow": "IA y privacidad",
-    "aiTitle": "La IA corre en el servidor de la plataforma, no en la nube",
-    "aiLead": "Usamos modelos abiertos con Ollama solo cuando aportan valor; primero el contenido aprobado por docentes.",
+    "aiEyebrow": "Tu privacidad primero",
+    "aiTitle": "Tus datos se quedan en el aula",
+    "aiLead": "El asistente que te corrige y te ayuda a practicar funciona dentro de la propia plataforma. Lo que grabas, escribes y aprendes es solo tuyo: no se comparte con otras empresas ni se usa para nada más.",
     "aiPoints": [
       {
-        "title": "Tus textos no salen a terceros",
-        "text": "Corrector, tutor y Agente Guía usan modelos locales: sin enviar tus redacciones a servicios externos."
+        "title": "Todo queda aquí",
+        "text": "Tus audios y textos no viajan a servicios externos: se revisan dentro del aula."
       },
       {
-        "title": "Contenido revisado primero",
-        "text": "El tutor responde con el currículo aprobado; la IA solo redacta y siempre se marca como tal."
+        "title": "Datos protegidos",
+        "text": "Cuidamos tu información según las leyes de protección de datos. Puedes pedir verla o borrarla cuando quieras."
       },
       {
-        "title": "Certificados verificables",
-        "text": "La huella del PDF se ancla en la red de pruebas Sepolia: cualquiera comprueba que no se alteró."
+        "title": "Respuestas al momento",
+        "text": "Recibes la corrección de tu pronunciación y tus textos en segundos, sin esperas."
       }
     ],
-    "pricingEyebrow": "Planes",
-    "pricingTitle": "Empieza gratis, paga solo por el curso que quieras",
-    "pricingLead": "Sin suscripciones: cada curso de pago se compra una vez y es tuyo.",
+    "pricingEyebrow": "Matrículas e Inversión",
+    "pricingTitle": "Planes transparentes para estudiantes y docentes",
+    "pricingLead": "Sin renovaciones forzosas ni costes ocultos. Elige el formato idóneo para tu trayectoria académica.",
     "plans": [
       {
         "id": "free",
-        "name": "Gratis",
-        "price": "US$0",
-        "text": "Para empezar hoy.",
+        "tag": "Iniciación Abierta",
+        "name": "Plan Comunidad",
+        "price": "$0",
+        "per": "/ mes",
+        "note": "",
+        "text": "Ideal para estudiantes que buscan explorar la fonética elemental y familiarizarse con el método.",
         "items": [
-          "Cursos gratuitos completos",
-          "Exámenes y retroalimentación",
-          "Tutor IA y Agente Guía"
+          "Acceso a cursos introductorios A1 y A2",
+          "10 minutos de tutor IA diario",
+          "Participación en foros comunitarios"
         ],
-        "cta": "Crear cuenta gratis"
+        "excluded": [
+          "Análisis acústico espectrográfico IPA",
+          "Certificados con firma digital"
+        ],
+        "cta": "Comenzar gratis",
+        "href": "/register?plan=free"
       },
       {
-        "id": "course",
-        "name": "Curso",
-        "price": "Pago único",
-        "text": "Para avanzar a fondo en un idioma.",
+        "id": "pro",
+        "tag": "Inmersión Completa",
+        "name": "Plan Académico PRO",
+        "price": "$49.000 COP",
+        "per": "/ mes",
+        "note": "O aprox. $12 USD/mes (facturación mensual o anual)",
+        "text": "Diseñado para profesionales y universitarios que demandan fluidez certificada y precisión fonética.",
         "items": [
-          "Material completo del curso",
-          "Certificado verificable al 100 %",
-          "Foro de cada lección"
+          "Todos los 7 idiomas y niveles A1 a C2",
+          "Tutor IA local sin límite de minutos",
+          "Análisis acústico IPA de formantes F1/F2 en vivo",
+          "Simulador de exámenes oficiales MCER",
+          "Corrector de redacción socrático continuo"
         ],
-        "cta": "Elegir un curso"
+        "excluded": [],
+        "cta": "Suscribirme ahora",
+        "href": "/register?plan=pro"
+      },
+      {
+        "id": "school",
+        "tag": "Universidades & Colegios",
+        "name": "Plan Cátedra",
+        "price": "$129.000 COP",
+        "per": "/ alumno / año",
+        "note": "",
+        "text": "Solución integral para facultades de lenguas, centros de idiomas y departamentos corporativos.",
+        "items": [
+          "Dashboard de seguimiento y rúbricas docentes",
+          "Instancia local de Ollama en servidores propios (On-Prem)",
+          "Emisión de certificados eIDAS con código QR",
+          "Integración SSO, Moodle, Canvas y Blackboard",
+          "Soporte técnico N2 prioritario 24/7"
+        ],
+        "excluded": [],
+        "cta": "Contactar ventas",
+        "href": "/register?plan=school"
       }
     ],
-    "paymentNote": "Pagos con tarjeta (Stripe) o con ETH de la red de pruebas Sepolia. En este entorno de demostración no se cobra dinero real.",
-    "faqEyebrow": "Preguntas frecuentes",
-    "faqTitle": "Resolvemos tus dudas",
+    "paymentNote": "Pagos seguros procesados con Mercado Pago (Colombia) en Pesos Colombianos (COP) y tarjetas de crédito internacionales con cifrado SSL de 256 bits.",
+    "faqEyebrow": "Resolución de Dudas",
+    "faqTitle": "Preguntas frecuentes",
     "faqMore": "Ver todas en el Centro de ayuda →",
     "faqFallback": [
       {
-        "q": "¿La plataforma cobra dinero real?",
-        "a": "No en este entorno: los pagos usan el modo de prueba de Stripe y ETH de prueba de Sepolia."
+        "q": "¿Cómo valida la plataforma las competencias del MCER?",
+        "a": "Cada curso, recurso y examen está clasificado en un nivel MCER (A1–C2). El examen de nivel te ubica al empezar y, al completar el 100 % de un curso, el examen final generado por la IA valida la competencia: se aprueba con el 70 % y tienes 3 intentos."
       },
       {
-        "q": "¿Cuándo recibo mi certificado?",
-        "a": "Al completar el 100 % del curso lo solicitas en «Mis certificados» y descargas el PDF verificable."
+        "q": "¿Qué modelos de IA se utilizan y por qué son locales?",
+        "a": "Usamos modelos abiertos ejecutados con Ollama en el servidor del aula para el tutor, el corrector y la retroalimentación. Al ser locales, tus textos y grabaciones no se envían a servicios externos ni sirven para entrenar modelos comerciales."
       },
       {
-        "q": "¿Qué diferencia hay entre el Tutor IA y el Agente Guía?",
-        "a": "El tutor enseña el idioma; el Agente Guía explica cómo usar la plataforma y cita el manual."
+        "q": "¿Puedo obtener un certificado con firma electrónica oficial?",
+        "a": "Sí: al completar el curso y aprobar su examen final descargas un certificado PDF con código QR de verificación. Su huella se registra en la red de pruebas Sepolia, así cualquiera comprueba que no se alteró."
+      },
+      {
+        "q": "¿Qué métodos de pago se aceptan mediante Mercado Pago?",
+        "a": "Tarjetas de crédito y débito nacionales e internacionales, PSE y los demás medios que Mercado Pago ofrece en Colombia, en pesos colombianos (COP). En este entorno de demostración se usa el modo de prueba: no se cobra dinero real."
+      },
+      {
+        "q": "¿Se puede usar la plataforma desde dispositivos móviles o tabletas?",
+        "a": "Sí. La interfaz es adaptable: funciona en el navegador de móviles, tabletas y ordenadores, con los mismos cursos, ejercicios y audio."
       }
     ],
     "langTitle": "Aprende {lang} por niveles MCER",
     "langLead": "Cursos de {lang} de A1 a C2 con correcciones explicadas, exámenes de práctica y certificado verificable.",
     "langOthers": "Otros idiomas",
     "verifyCertificate": "Verificar un certificado",
-    "terms": "Términos y privacidad"
+    "terms": "Términos y privacidad",
+    "levelsLabel": "Nivel",
+    "levelsCan": "Qué sabrás hacer:",
+    "levelsFocus": {
+      "A1": "Escucha: Fonemas básicos",
+      "A2": "Diálogo: Entornos cercanos",
+      "B1": "Discurso: Coherencia lineal",
+      "B2": "Debate: Argumentación libre",
+      "C1": "Registro: Matices implícitos",
+      "C2": "Nivel: Perfección nativa"
+    },
+    "levelsCourses": {
+      "one": "{n} curso publicado",
+      "other": "{n} cursos publicados"
+    },
+    "pricingRecommended": "Recomendado Cátedra",
+    "pricingExcluded": "No incluido: ",
+    "faqLead": "Conoce en profundidad los aspectos metodológicos, de privacidad y técnicos de Aula de Idiomas.",
+    "howLead": "Un método con solidez científica que une lingüística computacional, retroalimentación acústica inmediata y acreditación oficial.",
+    "coursesTotal": "Total cátedras: {count} programas completos",
+    "coursesStudents": "Estudiantes activos:",
+    "coursesStudentsCount": {
+      "one": "{n} alumno",
+      "other": "{n} alumnos"
+    },
+    "ctaBadge": "Admisiones Abiertas · Periodo Académico Activo",
+    "ctaSecondary": "Contactar a un asesor académico",
+    "ctaTrust": [
+      "Sin tarjeta requerida",
+      "Cancelación en 1 clic",
+      "Servidores en la UE"
+    ],
+    "footerBadge": "Infraestructura de IA local soberana (Ollama On-Premise)",
+    "footerSovereign": "Soberanía de datos activa · Servidores UE"
   },
   "auth": {
     "asideTitle": "Bienvenido de nuevo",
@@ -525,7 +615,9 @@
       "courses": "Cursos",
       "content": "Recursos",
       "activities": "Actividades",
-      "certificates": "Certificados"
+      "certificates": "Certificados",
+      "support": "Soporte y Guía",
+      "announcements": "Notificaciones"
     },
     "row": {
       "view": "Ver",
@@ -651,16 +743,16 @@
       "apply": "Aplicar"
     },
     "actions": {
-      "certificate": "◈ Certificado",
-      "finalExam": "◈ Examen final",
-      "continue": "▶ Continuar",
+      "certificate": "Certificado",
+      "finalExam": "Examen final",
+      "continue": "Continuar",
       "enterFree": "Inscribirse gratis",
       "enrolling": "Inscribiendo…",
-      "buy": "🛒 Comprar",
-      "owned": "✓ Ya tienes este curso",
+      "buy": "Comprar",
+      "owned": "Ya tienes este curso",
       "startLocked": "Compra o inscríbete para iniciar el curso.",
-      "inCart": "✓ En el carrito",
-      "start": "▶ Iniciar curso",
+      "inCart": "En el carrito",
+      "start": "Iniciar curso",
       "favorite": "Favorito",
       "like": "Me gusta",
       "love": "Me encanta",
@@ -779,6 +871,21 @@
     }
   },
   "profile": {
+    "accountTitle": "Información de la cuenta",
+    "accountStatus": "Estado de la cuenta",
+    "accountActive": "Activa",
+    "accountInactive": "Desactivada",
+    "memberSince": "Miembro desde",
+    "seniority": "Antigüedad: {value}",
+    "years": "{n} año(s)",
+    "months": "{n} mes(es)",
+    "summaryTitle": "Datos de mi perfil",
+    "summaryIntro": "Resumen de tu cuenta. Edita los datos en los formularios de abajo.",
+    "activityTitle": "Mi actividad académica",
+    "certificates": "Certificados emitidos",
+    "interfaceLanguage": "Idioma de la interfaz",
+    "exportData": "Exportar datos del perfil",
+    "helpCenter": "Centro de ayuda",
     "title": "👤 Mi Perfil",
     "intro": "Datos personales, preferencias y seguridad de tu cuenta. Todo se guarda en tu cuenta (el avatar, en este navegador).",
     "viewProgress": "Ver progreso",
@@ -840,7 +947,7 @@
       "glasses": "Gafas de lectura",
       "headphones": "Audífonos",
       "cap": "Gorra",
-      "vr": "Casco VR"
+      "vr": "Visor futurista"
     },
     "preferredLanguages": {
       "es": "Español",

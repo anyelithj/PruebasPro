@@ -222,7 +222,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Authenticate user and emit token pair */
+        /** Authenticate user and emit token pair (or a 2FA challenge if enabled) */
         post: operations["AuthController_login"];
         delete?: never;
         options?: never;
@@ -349,6 +349,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/2fa/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Complete login with the emailed one-time code */
+        post: operations["AuthController_verifyTwoFactor"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/2fa": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Two-factor status of the current user */
+        get: operations["AuthController_twoFactorStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Enable or disable email two-factor authentication */
+        patch: operations["AuthController_setTwoFactor"];
+        trace?: never;
+    };
     "/api/v1/auth/magic-link/request": {
         parameters: {
             query?: never;
@@ -390,9 +425,27 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Mis notificaciones recientes + contador de no leídas */
+        /** Mis notificaciones (filtro, paginación) + contador de no leídas */
         get: operations["NotificationsController_mine"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Mis preferencias de notificación */
+        get: operations["NotificationsController_preferences"];
+        /** Guardar mis preferencias de notificación */
+        put: operations["NotificationsController_savePreferences"];
         post?: never;
         delete?: never;
         options?: never;
@@ -410,7 +463,8 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete?: never;
+        /** Eliminar mis notificaciones ya leídas */
+        delete: operations["NotificationsController_clearRead"];
         options?: never;
         head?: never;
         /** Marcar todas mis notificaciones como leídas */
@@ -432,6 +486,40 @@ export interface paths {
         head?: never;
         /** Marcar una notificación como leída */
         patch: operations["NotificationsController_readOne"];
+        trace?: never;
+    };
+    "/api/v1/notifications/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Eliminar una notificación */
+        delete: operations["NotificationsController_deleteOne"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Enviar un aviso (ADMIN): usuario, rol o todos */
+        post: operations["NotificationsController_send"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/notifications/stream": {
@@ -769,6 +857,23 @@ export interface paths {
         };
         /** Cursos con su examen final (TEACHER: los suyos · ADMIN: todos) */
         get: operations["QuizController_examManage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/quiz/exams/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Métricas agregadas de exámenes para Gestión */
+        get: operations["QuizController_examStats"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1327,7 +1432,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** ⭐ Mis favoritos (paginado, del más reciente al más antiguo) */
+        /** ⭐ Mis favoritos o 👍/❤️ valorados (paginado, del más reciente al más antiguo) */
         get: operations["MeFavoritesController_list"];
         put?: never;
         post?: never;
@@ -1815,6 +1920,23 @@ export interface paths {
         post?: never;
         /** Borrar una exportación y su archivo */
         delete: operations["ReportExportsController_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reports/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Resumen institucional (KPIs, actividad, MCER, usuarios, pendientes) */
+        get: operations["DashboardOverviewController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2435,6 +2557,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/help/faqs/manage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** FAQ publicadas y archivadas (ADMIN · Gestión) */
+        get: operations["FaqsController_findManaged"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/help/faqs/{id}": {
         parameters: {
             query?: never;
@@ -2452,6 +2591,23 @@ export interface paths {
         head?: never;
         /** Editar FAQ (ADMIN) */
         patch: operations["FaqsController_updateOne"];
+        trace?: never;
+    };
+    "/api/v1/help/faqs/{id}/permanent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Eliminar FAQ definitivamente (ADMIN) */
+        delete: operations["FaqsController_deleteOne"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/help/manual/reindex": {
@@ -4251,6 +4407,144 @@ export interface paths {
         patch: operations["PolyglotTermsController_reviewOne"];
         trace?: never;
     };
+    "/api/v1/assessment/scale": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Escala EAD 0–210: inicio de cada banda MCER */
+        get: operations["AssessmentController_getScale"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assessment/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Tareas de evaluación por idioma, nivel y destreza */
+        get: operations["AssessmentController_listTasks"];
+        put?: never;
+        /** Crear una tarea de evaluación (docente o admin) */
+        post: operations["AssessmentController_createTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assessment/tasks/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Archivar una tarea (soft delete) */
+        delete: operations["AssessmentController_archiveTask"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assessment/writing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Enviar una redacción: la IA propone la rúbrica (nota provisional) */
+        post: operations["AssessmentController_submitWriting"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assessment/speaking": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Enviar una grabación: transcripción, fluidez medida y rúbrica propuesta (nota provisional) */
+        post: operations["AssessmentController_submitSpeaking"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assessment/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Mis resultados por destreza */
+        get: operations["AssessmentController_mine"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assessment/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Cola de revisión docente (notas provisionales) */
+        get: operations["AssessmentController_queue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/assessment/scores/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Detalle de un resultado (dueño, docente o admin) */
+        get: operations["AssessmentController_getScore"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Validar o ajustar la rúbrica (motivo obligatorio si cambia) */
+        patch: operations["AssessmentController_validate"];
+        trace?: never;
+    };
     "/api/v1/grammar/topics/draft": {
         parameters: {
             query?: never;
@@ -4645,7 +4939,15 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * Marcador de lectura del usuario en el libro (RF-147)
+         * @description Capítulo, párrafo y frase donde se quedó; null si aún no lo abrió.
+         */
         get: operations["BooksController_getProgress"];
+        /**
+         * Guardar el marcador de lectura (RF-147)
+         * @description Upsert por usuario y libro; enteros con tope (BookProgressBody).
+         */
         put: operations["BooksController_saveProgress"];
         post?: never;
         delete?: never;
@@ -4811,7 +5113,7 @@ export interface components {
              * @example google
              * @enum {string}
              */
-            provider: "google" | "microsoft";
+            provider: "google";
             /** @description OIDC id_token emitido por el provider */
             idToken: string;
         };
@@ -4839,8 +5141,12 @@ export interface components {
              */
             newPassword: string;
         };
+        VerifyTwoFactorDto: Record<string, never>;
+        SetTwoFactorDto: Record<string, never>;
         RequestMagicLinkBody: Record<string, never>;
         VerifyMagicLinkBody: Record<string, never>;
+        NotificationPreferencesDto: Record<string, never>;
+        SendAnnouncementDto: Record<string, never>;
         ChatBody: Record<string, never>;
         WritingCorrectionBody: Record<string, never>;
         SentenceCorrectionBody: Record<string, never>;
@@ -5445,6 +5751,10 @@ export interface components {
         UpdateConceptBody: Record<string, never>;
         TermsBody: Record<string, never>;
         ReviewTermBody: Record<string, never>;
+        CreateTaskDto: Record<string, never>;
+        SubmitWritingDto: Record<string, never>;
+        SubmitSpeakingDto: Record<string, never>;
+        ValidateScoreDto: Record<string, never>;
         GrammarDraftBody: Record<string, never>;
         GrammarTopicBody: Record<string, never>;
         UpdateGrammarTopicBody: Record<string, never>;
@@ -5465,16 +5775,23 @@ export interface components {
             words: number;
             /** @description Material importado en el que se basa la IA */
             sourceText?: string;
+            /**
+             * @default reading
+             * @enum {string}
+             */
+            kind: "reading" | "dictation";
         };
         CreateReadingBody: {
             /** @enum {string} */
             language: "en" | "es" | "fr" | "de" | "pt" | "zh" | "ru";
             /** @enum {string} */
-            level: "A1" | "A2" | "B1" | "B2" | "C1" | "C2";
+            level?: "A1" | "A2" | "B1" | "B2" | "C1" | "C2";
             /** @enum {string} */
             genre: "tale" | "fable" | "animals" | "poem" | "news" | "dialogue" | "biography" | "legend";
             /** @description Párrafos (en un poema, estrofas con un verso por línea) */
             paragraphs: string[];
+            /** @enum {string} */
+            kind?: "reading" | "dictation";
         };
         UpdateReadingBody: Record<string, never>;
         ReadingStatusBody: Record<string, never>;
@@ -7306,6 +7623,209 @@ export interface operations {
             };
         };
     };
+    AuthController_verifyTwoFactor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VerifyTwoFactorDto"];
+            };
+        };
+        responses: {
+            /** @description Operación correcta */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @example 200 */
+                        statusCode: number;
+                        /** @description Carga útil del endpoint (objeto, lista o valor) */
+                        data: unknown;
+                        meta: components["schemas"]["EnvelopeMetaDto"];
+                    };
+                };
+            };
+            /** @description Datos de entrada no válidos (ValidationPipe) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description La operación superó el tiempo máximo */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Demasiadas peticiones (límite de frecuencia) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Error inesperado del servidor */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    AuthController_twoFactorStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operación correcta */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @example 200 */
+                        statusCode: number;
+                        /** @description Carga útil del endpoint (objeto, lista o valor) */
+                        data: unknown;
+                        meta: components["schemas"]["EnvelopeMetaDto"];
+                    };
+                };
+            };
+            /** @description Falta el token JWT o ha caducado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description La operación superó el tiempo máximo */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Demasiadas peticiones (límite de frecuencia) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Error inesperado del servidor */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    AuthController_setTwoFactor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetTwoFactorDto"];
+            };
+        };
+        responses: {
+            /** @description Operación correcta */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @example 200 */
+                        statusCode: number;
+                        /** @description Carga útil del endpoint (objeto, lista o valor) */
+                        data: unknown;
+                        meta: components["schemas"]["EnvelopeMetaDto"];
+                    };
+                };
+            };
+            /** @description Datos de entrada no válidos (ValidationPipe) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Falta el token JWT o ha caducado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description La operación superó el tiempo máximo */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Demasiadas peticiones (límite de frecuencia) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Error inesperado del servidor */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
     MagicLinkController_requestOne: {
         parameters: {
             query?: never;
@@ -7439,6 +7959,214 @@ export interface operations {
         };
     };
     NotificationsController_mine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operación correcta */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @example 200 */
+                        statusCode: number;
+                        /** @description Carga útil del endpoint (objeto, lista o valor) */
+                        data: unknown;
+                        meta: components["schemas"]["EnvelopeMetaDto"];
+                    };
+                };
+            };
+            /** @description Datos de entrada no válidos (ValidationPipe) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Falta el token JWT o ha caducado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description La operación superó el tiempo máximo */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Demasiadas peticiones (límite de frecuencia) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Error inesperado del servidor */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    NotificationsController_preferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operación correcta */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @example 200 */
+                        statusCode: number;
+                        /** @description Carga útil del endpoint (objeto, lista o valor) */
+                        data: unknown;
+                        meta: components["schemas"]["EnvelopeMetaDto"];
+                    };
+                };
+            };
+            /** @description Falta el token JWT o ha caducado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description La operación superó el tiempo máximo */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Demasiadas peticiones (límite de frecuencia) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Error inesperado del servidor */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    NotificationsController_savePreferences: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotificationPreferencesDto"];
+            };
+        };
+        responses: {
+            /** @description Operación correcta */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @example 200 */
+                        statusCode: number;
+                        /** @description Carga útil del endpoint (objeto, lista o valor) */
+                        data: unknown;
+                        meta: components["schemas"]["EnvelopeMetaDto"];
+                    };
+                };
+            };
+            /** @description Datos de entrada no válidos (ValidationPipe) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Falta el token JWT o ha caducado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description La operación superó el tiempo máximo */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Demasiadas peticiones (límite de frecuencia) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Error inesperado del servidor */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    NotificationsController_clearRead: {
         parameters: {
             query?: never;
             header?: never;
@@ -7608,6 +8336,172 @@ export interface operations {
             };
             /** @description El recurso no existe */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description La operación superó el tiempo máximo */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Demasiadas peticiones (límite de frecuencia) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Error inesperado del servidor */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    NotificationsController_deleteOne: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operación correcta */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @example 200 */
+                        statusCode: number;
+                        /** @description Carga útil del endpoint (objeto, lista o valor) */
+                        data: unknown;
+                        meta: components["schemas"]["EnvelopeMetaDto"];
+                    };
+                };
+            };
+            /** @description Datos de entrada no válidos (ValidationPipe) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Falta el token JWT o ha caducado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description El recurso no existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description La operación superó el tiempo máximo */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Demasiadas peticiones (límite de frecuencia) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Error inesperado del servidor */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    NotificationsController_send: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendAnnouncementDto"];
+            };
+        };
+        responses: {
+            /** @description Operación correcta */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @example 201 */
+                        statusCode: number;
+                        /** @description Carga útil del endpoint (objeto, lista o valor) */
+                        data: unknown;
+                        meta: components["schemas"]["EnvelopeMetaDto"];
+                    };
+                };
+            };
+            /** @description Datos de entrada no válidos (ValidationPipe) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Falta el token JWT o ha caducado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description El rol del usuario no tiene permiso */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -9290,6 +10184,77 @@ export interface operations {
         };
     };
     QuizController_examManage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operación correcta */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @example 200 */
+                        statusCode: number;
+                        /** @description Carga útil del endpoint (objeto, lista o valor) */
+                        data: unknown;
+                        meta: components["schemas"]["EnvelopeMetaDto"];
+                    };
+                };
+            };
+            /** @description Falta el token JWT o ha caducado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description El rol del usuario no tiene permiso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description La operación superó el tiempo máximo */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Demasiadas peticiones (límite de frecuencia) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Error inesperado del servidor */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    QuizController_examStats: {
         parameters: {
             query?: never;
             header?: never;
@@ -12802,6 +13767,7 @@ export interface operations {
             query?: {
                 page?: unknown;
                 limit?: unknown;
+                kind?: "favorite" | "like" | "love";
             };
             header?: never;
             path?: never;
@@ -15825,6 +16791,88 @@ export interface operations {
             };
         };
     };
+    DashboardOverviewController_get: {
+        parameters: {
+            query: {
+                days: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operación correcta */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @example 200 */
+                        statusCode: number;
+                        /** @description Carga útil del endpoint (objeto, lista o valor) */
+                        data: unknown;
+                        meta: components["schemas"]["EnvelopeMetaDto"];
+                    };
+                };
+            };
+            /** @description Datos de entrada no válidos (ValidationPipe) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Falta el token JWT o ha caducado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description El rol del usuario no tiene permiso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description La operación superó el tiempo máximo */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Demasiadas peticiones (límite de frecuencia) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Error inesperado del servidor */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
     OrdersController_invoicePdf: {
         parameters: {
             query?: never;
@@ -18582,7 +19630,9 @@ export interface operations {
     };
     CertificatesController_file: {
         parameters: {
-            query?: never;
+            query: {
+                inline: string;
+            };
             header?: never;
             path: {
                 id: string;
@@ -18905,6 +19955,86 @@ export interface operations {
             };
         };
     };
+    FaqsController_findManaged: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operación correcta */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @example 200 */
+                        statusCode: number;
+                        /** @description Carga útil del endpoint (objeto, lista o valor) */
+                        data: unknown;
+                        meta: components["schemas"]["EnvelopeMetaDto"];
+                    };
+                };
+            };
+            /** @description Datos de entrada no válidos (ValidationPipe) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Falta el token JWT o ha caducado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description El rol del usuario no tiene permiso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description La operación superó el tiempo máximo */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Demasiadas peticiones (límite de frecuencia) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Error inesperado del servidor */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
     FaqsController_findOne: {
         parameters: {
             query?: never;
@@ -19087,6 +20217,99 @@ export interface operations {
                 "application/json": components["schemas"]["UpdateFaqDto"];
             };
         };
+        responses: {
+            /** @description Operación correcta */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @example 200 */
+                        statusCode: number;
+                        /** @description Carga útil del endpoint (objeto, lista o valor) */
+                        data: unknown;
+                        meta: components["schemas"]["EnvelopeMetaDto"];
+                    };
+                };
+            };
+            /** @description Datos de entrada no válidos (ValidationPipe) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Falta el token JWT o ha caducado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description El rol del usuario no tiene permiso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description El recurso no existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description La operación superó el tiempo máximo */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Demasiadas peticiones (límite de frecuencia) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Error inesperado del servidor */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    FaqsController_deleteOne: {
+        parameters: {
+            query?: never;
+            header: {
+                authorization: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Operación correcta */
             200: {
@@ -32740,6 +33963,769 @@ export interface operations {
             };
         };
     };
+    AssessmentController_getScale: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operación correcta */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @example 200 */
+                        statusCode: number;
+                        /** @description Carga útil del endpoint (objeto, lista o valor) */
+                        data: unknown;
+                        meta: components["schemas"]["EnvelopeMetaDto"];
+                    };
+                };
+            };
+            /** @description La operación superó el tiempo máximo */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Demasiadas peticiones (límite de frecuencia) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Error inesperado del servidor */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    AssessmentController_listTasks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operación correcta */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @example 200 */
+                        statusCode: number;
+                        /** @description Carga útil del endpoint (objeto, lista o valor) */
+                        data: unknown;
+                        meta: components["schemas"]["EnvelopeMetaDto"];
+                    };
+                };
+            };
+            /** @description Datos de entrada no válidos (ValidationPipe) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Falta el token JWT o ha caducado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description La operación superó el tiempo máximo */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Demasiadas peticiones (límite de frecuencia) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Error inesperado del servidor */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    AssessmentController_createTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateTaskDto"];
+            };
+        };
+        responses: {
+            /** @description Operación correcta */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @example 201 */
+                        statusCode: number;
+                        /** @description Carga útil del endpoint (objeto, lista o valor) */
+                        data: unknown;
+                        meta: components["schemas"]["EnvelopeMetaDto"];
+                    };
+                };
+            };
+            /** @description Datos de entrada no válidos (ValidationPipe) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Falta el token JWT o ha caducado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description El rol del usuario no tiene permiso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description La operación superó el tiempo máximo */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Demasiadas peticiones (límite de frecuencia) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Error inesperado del servidor */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    AssessmentController_archiveTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operación correcta */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @example 200 */
+                        statusCode: number;
+                        /** @description Carga útil del endpoint (objeto, lista o valor) */
+                        data: unknown;
+                        meta: components["schemas"]["EnvelopeMetaDto"];
+                    };
+                };
+            };
+            /** @description Datos de entrada no válidos (ValidationPipe) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Falta el token JWT o ha caducado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description El rol del usuario no tiene permiso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description El recurso no existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description La operación superó el tiempo máximo */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Demasiadas peticiones (límite de frecuencia) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Error inesperado del servidor */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    AssessmentController_submitWriting: {
+        parameters: {
+            query?: never;
+            header: {
+                authorization: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmitWritingDto"];
+            };
+        };
+        responses: {
+            /** @description Operación correcta */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @example 201 */
+                        statusCode: number;
+                        /** @description Carga útil del endpoint (objeto, lista o valor) */
+                        data: unknown;
+                        meta: components["schemas"]["EnvelopeMetaDto"];
+                    };
+                };
+            };
+            /** @description Datos de entrada no válidos (ValidationPipe) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Falta el token JWT o ha caducado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description La operación superó el tiempo máximo */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Demasiadas peticiones (límite de frecuencia) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Error inesperado del servidor */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    AssessmentController_submitSpeaking: {
+        parameters: {
+            query?: never;
+            header: {
+                authorization: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["SubmitSpeakingDto"];
+            };
+        };
+        responses: {
+            /** @description Operación correcta */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @example 201 */
+                        statusCode: number;
+                        /** @description Carga útil del endpoint (objeto, lista o valor) */
+                        data: unknown;
+                        meta: components["schemas"]["EnvelopeMetaDto"];
+                    };
+                };
+            };
+            /** @description Datos de entrada no válidos (ValidationPipe) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Falta el token JWT o ha caducado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description La operación superó el tiempo máximo */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Demasiadas peticiones (límite de frecuencia) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Error inesperado del servidor */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    AssessmentController_mine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operación correcta */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @example 200 */
+                        statusCode: number;
+                        /** @description Carga útil del endpoint (objeto, lista o valor) */
+                        data: unknown;
+                        meta: components["schemas"]["EnvelopeMetaDto"];
+                    };
+                };
+            };
+            /** @description Falta el token JWT o ha caducado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description La operación superó el tiempo máximo */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Demasiadas peticiones (límite de frecuencia) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Error inesperado del servidor */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    AssessmentController_queue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operación correcta */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @example 200 */
+                        statusCode: number;
+                        /** @description Carga útil del endpoint (objeto, lista o valor) */
+                        data: unknown;
+                        meta: components["schemas"]["EnvelopeMetaDto"];
+                    };
+                };
+            };
+            /** @description Falta el token JWT o ha caducado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description El rol del usuario no tiene permiso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description La operación superó el tiempo máximo */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Demasiadas peticiones (límite de frecuencia) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Error inesperado del servidor */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    AssessmentController_getScore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Operación correcta */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @example 200 */
+                        statusCode: number;
+                        /** @description Carga útil del endpoint (objeto, lista o valor) */
+                        data: unknown;
+                        meta: components["schemas"]["EnvelopeMetaDto"];
+                    };
+                };
+            };
+            /** @description Datos de entrada no válidos (ValidationPipe) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Falta el token JWT o ha caducado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description El recurso no existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description La operación superó el tiempo máximo */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Demasiadas peticiones (límite de frecuencia) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Error inesperado del servidor */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
+    AssessmentController_validate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ValidateScoreDto"];
+            };
+        };
+        responses: {
+            /** @description Operación correcta */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @example 200 */
+                        statusCode: number;
+                        /** @description Carga útil del endpoint (objeto, lista o valor) */
+                        data: unknown;
+                        meta: components["schemas"]["EnvelopeMetaDto"];
+                    };
+                };
+            };
+            /** @description Datos de entrada no válidos (ValidationPipe) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Falta el token JWT o ha caducado */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description El rol del usuario no tiene permiso */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description El recurso no existe */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description La operación superó el tiempo máximo */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Demasiadas peticiones (límite de frecuencia) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+            /** @description Error inesperado del servidor */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorDto"];
+                };
+            };
+        };
+    };
     GrammarTopicsController_draftOne: {
         parameters: {
             query?: never;
@@ -34304,7 +36290,9 @@ export interface operations {
     };
     ReadingTextsController_list: {
         parameters: {
-            query?: never;
+            query?: {
+                kind?: "reading" | "dictation";
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -35261,6 +37249,7 @@ export interface operations {
             query?: {
                 search?: string;
                 language?: "en" | "es" | "fr" | "de" | "pt" | "zh" | "ru";
+                genre?: "novel" | "tale" | "poetry" | "drama" | "fable" | "children" | "adventure" | "scifi" | "mystery" | "romance" | "philosophy" | "history" | "fairy" | "essay" | "legend";
                 page?: number;
             };
             header?: never;

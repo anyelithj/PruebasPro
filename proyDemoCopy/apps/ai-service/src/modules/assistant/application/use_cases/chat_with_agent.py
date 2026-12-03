@@ -58,6 +58,7 @@ class ChatWithAgentUseCase:
             game=answer.game_state if request.persona == "game" else None,
             dialogue=answer.game_state if request.persona == "dialogue" else None,
             language_usage=LanguageUsageOut(**answer.language_usage.to_dict()) if answer.language_usage else None,  # type: ignore[arg-type]
+            motivo_respaldo=answer.fallback_reason,
         )
 
     async def _load(self, session_id: str | None, user_id: str) -> Conversation:

@@ -1,10 +1,14 @@
 "use client"; // [Next.js]: Client Component → edición en línea, Server Actions y audio de prueba
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation"; // [2026-10-27]: `router.refresh()` vuelve a pedir el RSC mientras se genera la IPA/traducción
-import { BookOpenText, Download, Eye, Languages, RefreshCw, Send, Undo2 } from "lucide-react";
-import { enrichReadingAction, replaceReadingTextAction, setReadingStatusAction, updateReadingMetaAction, updateSentenceAction } from "@/app/(portal)/admin/activities/lectura/actions";
+import { BookOpenText, Download, Languages, RefreshCw } from "lucide-react";
+import { deleteActivityAction, setActivityPublishedAction } from "@/app/(portal)/admin/activities/actions"; // [2026-11-24]: mismas acciones de fila que la tabla de Actividades
+import { RowActions } from "@/components/admin/RowActions"; // [2026-11-24]: Ver · Editar · Publicar · Eliminar como iconos con tooltip (patrón de Gestión)
+import { DetailHeader } from "@/components/shared/DetailHeader"; // [2026-11-24]: cabecera en contenedor `surface` (como los borradores de las demás secciones)
+import { Tip } from "@/components/ui/tooltip";
+import { enrichReadingAction, replaceReadingTextAction, updateReadingMetaAction, updateSentenceAction } from "@/app/(portal)/admin/activities/lectura/actions";
 import { LEVEL_OPTIONS, languageLabel } from "@/lib/languages";
-import { paragraphsFromSentences, READING_GENRE_LABEL, READING_GENRE_OPTIONS, textToParagraphs, type ReadingTextDetail } from "@/lib/reading";
+import { mmss, paragraphsFromSentences, READING_GENRE_LABEL, READING_GENRE_OPTIONS, speechSeconds, textToParagraphs, type ReadingTextDetail } from "@/lib/reading"; // [2026-11-19]: + duración estimada del TTS
 import { SentenceRow } from "./SentenceRow";
 // [ReadingEditor · Lectura · 2026-10-25]: editor de Gestión — datos, texto completo (re-divide en frases), frases con traducción/IPA editables, completar IPA/traducción y publicar
 // [Patrón]: Container (cliente) + Command (Server Actions) + Composite (SentenceRow por frase) | [Principio]: SRP + DRY (las mismas funciones puras de lib/reading que «Crear actividad»)
@@ -21,6 +25,7 @@ export function ReadingEditor({ text }: { text: ReadingTextDetail }) {
   // [2026-11-16 · UN solo Guardar]: cambios de cada frase (id → campos cambiados) · `resetKey` remonta las filas al cancelar
   const [patches, setPatches] = useState<Record<string, Record<string, string>>>({});
   const [resetKey, setResetKey] = useState(0);
+  const [showIpa, setShowIpa] = useState(true); // [2026-11-19]: «Mostrar IPA detallado» (diseño docs/12)
   // `useMemo`: el texto completo solo se recalcula si cambian las frases
   const fullText = useMemo(() => paragraphsFromSentences(text.sentences, verse).join("\n\n"), [text.sentences, verse]);
   const [body, setBody] = useState(fullText);
@@ -92,12 +97,13 @@ export function ReadingEditor({ text }: { text: ReadingTextDetail }) {
 
   return (
     <div className="space-y-5">
-      <header className="flex flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0">
-          <h1 className="title-page flex items-center gap-2">
-            <BookOpenText aria-hidden className="size-7 shrink-0 text-tone-brand" /> <span className="truncate">{text.title}</span>
-          </h1>
-          <p className="mt-1 flex flex-wrap items-center gap-1.5 type-meta">
+      {/* [2026-11-24 · pedido del usuario]: cabecera DENTRO de un contenedor (DetailHeader) con Ver · Editar · Publicar · Eliminar en iconos (RowActions + Tip),
+          igual que el borrador de las demás secciones de Gestión (antes título suelto y botones con texto) | «Editar» lleva al primer campo de esta misma página */}
+      <DetailHeader
+        icon={<BookOpenText className="size-8" />}
+        title={text.title}
+        meta={
+          <span className="flex flex-wrap items-center gap-1.5 type-meta">
             <span className="badge bg-tone-brand-soft text-tone-brand">{languageLabel(text.language)}</span>
             <span className="badge bg-muted">{text.level}</span>
             <span className="badge bg-muted">{READING_GENRE_LABEL[text.genre] ?? text.genre}</span>
@@ -105,21 +111,29 @@ export function ReadingEditor({ text }: { text: ReadingTextDetail }) {
             <span className="text-muted-foreground">
               {text.sentenceCount} frases · {text.wordCount} palabras{text.source === "ai" ? " · generada con IA (revísala)" : ""}
             </span>
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {/* `<a>`: el lector es una pantalla del remoto Angular (rewrite) → navegación completa */}
-          <a href={`/lectura/${enc(text.id)}`} className="btn btn-outline btn-sm">
-            <Eye aria-hidden className="size-4" /> Ver como estudiante
-          </a>
-          <a href={`/api/reading/texts/${enc(text.id)}/export?format=pdf&include=translation,ipa`} className="btn btn-outline btn-sm" download>
-            <Download aria-hidden className="size-4" /> PDF
-          </a>
-          <button type="button" className="btn btn-primary btn-sm" disabled={pending} aria-busy={pending} onClick={() => run(() => setReadingStatusAction(text.id, !published), published ? "Despublicada: vuelve a borrador." : "Publicada: ya la ven los estudiantes.")}>
-            {published ? <Undo2 aria-hidden className="size-4" /> : <Send aria-hidden className="size-4" />} {published ? "Despublicar" : "Publicar"}
-          </button>
-        </div>
-      </header>
+          </span>
+        }
+        actions={
+          <>
+            <Tip label="Descargar PDF">
+              <a href={`/api/reading/texts/${enc(text.id)}/export?format=pdf&include=translation,ipa`} className="btn btn-ghost btn-sm size-8 p-0" download aria-label={`Descargar PDF: ${text.title}`}>
+                <Download aria-hidden className="size-4" />
+              </a>
+            </Tip>
+            <RowActions
+              icons
+              hard // El lector del estudiante es una pantalla del remoto Angular (rewrite) → navegación completa
+              title={text.title}
+              viewHref={`/lectura/${enc(text.id)}`}
+              editHref="#rd-title"
+              publish={{ isPublished: published, toggle: setActivityPublishedAction.bind(null, "reading", text.id, !published) }}
+              onDelete={deleteActivityAction.bind(null, "reading", text.id)}
+              deleteTitle="Eliminar lectura"
+              afterDeleteHref="/admin/activities?tab=reading"
+            />
+          </>
+        }
+      />
 
       {msg && (
         <p role={msg.ok ? "status" : "alert"} className={`rounded-lg border px-3 py-2 text-sm ${msg.ok ? "border-tone-info-line bg-tone-info-soft text-tone-info" : "border-tone-danger-line bg-tone-danger-soft text-tone-danger"}`}>
@@ -196,24 +210,56 @@ export function ReadingEditor({ text }: { text: ReadingTextDetail }) {
             </button>
           </div>
         </div>
-        {paragraphsByIndex.map(([p, sentences]) => (
-          <fieldset key={p} className="space-y-2 rounded-xl border border-border p-3">
-            <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{verse ? "Estrofa" : "Párrafo"} {p + 1}</legend>
-            {sentences.map((s) => (
-              // `key` con el texto: si el servidor cambia la frase, la fila se reinicia con los valores nuevos
-              <SentenceRow key={`${resetKey}:${s.id}:${s.text}:${s.translation}:${s.ipa}`} language={text.language} sentence={s} onResult={setMsg} onChange={onRowChange} />
-            ))}
-          </fieldset>
-        ))}
+        {/* [2026-11-19]: conmutador «Mostrar IPA detallado» (role="switch" + aria-checked → el lector anuncia activado/desactivado) */}
+        <label className="inline-flex cursor-pointer items-center gap-2 text-sm font-medium">
+          <input type="checkbox" role="switch" aria-checked={showIpa} checked={showIpa} onChange={(e) => setShowIpa(e.target.checked)} className="size-4 accent-[var(--primary)]" />
+          Mostrar IPA detallado
+        </label>
+        {/* [Tabla por párrafo · 2026-11-19]: diseño docs/12 — cabecera «PÁRRAFO n · N FRASES CONFIGURADAS · Duración total» + tabla semántica con <th scope> | `overflow-x-auto` → responsive */}
+        {paragraphsByIndex.map(([p, sentences]) => {
+          const total = sentences.reduce((sum, s) => sum + speechSeconds(s.text), 0); // Suma de duraciones estimadas
+          return (
+            <section key={p} aria-labelledby={`par-${p}`} className="overflow-hidden rounded-xl border border-border bg-card">
+              <header className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/50 px-4 py-2.5">
+                <h3 id={`par-${p}`} className="text-xs font-bold uppercase tracking-wide text-primary">
+                  {verse ? "Estrofa" : "Párrafo"} {p + 1} · {sentences.length} {sentences.length === 1 ? "frase configurada" : "frases configuradas"}
+                </h3>
+                <span className="type-meta text-muted-foreground">
+                  Duración total: <b className="font-mono text-foreground">{mmss(total)}</b>
+                </span>
+              </header>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead className="text-left text-[11px] uppercase tracking-wide text-muted-foreground">
+                    <tr className="border-b border-border">
+                      <th scope="col" className="px-3 py-2">#</th>
+                      <th scope="col" className="px-3 py-2">Frase original ({text.language.toUpperCase()}){showIpa ? " / Transcripción IPA" : ""}</th>
+                      <th scope="col" className="px-3 py-2">Traducción oficial (ES)</th>
+                      <th scope="col" className="px-3 py-2">Audio TTS</th>
+                      <th scope="col" className="px-3 py-2">Acciones</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {sentences.map((s, i) => (
+                      // `key` con el texto: si el servidor cambia la frase, la fila se reinicia con los valores nuevos
+                      <SentenceRow key={`${resetKey}:${s.id}:${s.text}:${s.translation}:${s.ipa}`} index={`${p + 1}.${i + 1}`} showIpa={showIpa} language={text.language} sentence={s} onResult={setMsg} onChange={onRowChange} />
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          );
+        })}
       </section>
 
       {/* [2026-11-16 · Acciones únicas]: Cancelar + Guardar al final (antes un «Guardar» por frase, por datos y por texto) | barra fija abajo mientras hay cambios */}
-      <div className="sticky bottom-0 z-10 flex flex-wrap items-center justify-end gap-2 rounded-xl border border-border bg-card/95 p-3 shadow-sm backdrop-blur">
+      {/* [2026-11-24 · pedido del usuario]: sin contenedor blanco → los botones van sueltos a la derecha, como en el resto de formularios de Gestión */}
+      <div className="flex flex-wrap items-center justify-end gap-2">
         {dirty && <span className="mr-auto type-meta text-tone-warning">Hay cambios sin guardar.</span>}
-        <button type="button" className="btn btn-ghost" disabled={pending || !dirty} onClick={cancel}>
+        <button type="button" className="btn btn-ghost btn-lg" disabled={pending || !dirty} onClick={cancel}>
           Cancelar
         </button>
-        <button type="button" className="btn btn-primary" disabled={pending || !dirty || !body.trim() || meta.title.trim().length < 2} aria-busy={pending} onClick={saveAll}>
+        <button type="button" className="btn btn-primary btn-lg" disabled={pending || !dirty || !body.trim() || meta.title.trim().length < 2} aria-busy={pending} onClick={saveAll}>
           {pending ? "Guardando…" : "Guardar"}
         </button>
       </div>

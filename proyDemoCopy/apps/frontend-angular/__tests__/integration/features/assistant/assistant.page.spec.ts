@@ -23,7 +23,7 @@ describe('AssistantPage', () => {
     const { fixture, el } = await render(AssistantPage, providers(() => of(...chunks)));
     expect(getByRole(el, 'log').textContent).toContain('¿En qué te puedo ayudar hoy?');
     expect(el.textContent).toContain('Aún no tienes conversaciones guardadas');
-    expect(el.textContent).toContain('0 % / meta 40 %'); // Nivel A2 por defecto
+    expect(el.textContent).toContain('0 % / meta 30 %'); // [2026-11-25]: nivel A1 por defecto
     const area = await type(el, '¿Present perfect?');
     await settle(fixture);
     area.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));

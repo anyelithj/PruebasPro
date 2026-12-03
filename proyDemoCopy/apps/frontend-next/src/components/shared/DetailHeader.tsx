@@ -15,18 +15,19 @@ export interface DetailHeaderProps {
   children?: ReactNode; // Contenido extra entre el título y los datos (p. ej. TopicTitle o la descripción)
 }
 
-export function DetailHeader({ icon, title, meta, actions, children }: DetailHeaderProps) {
+export function DetailHeader({ icon, title, meta, actions, children, alignTop = false }: DetailHeaderProps & { alignTop?: boolean /* [2026-11-24]: icono alineado con el título */ }) {
   return (
     // [Semántica]: <header> de la página | `flex-wrap`: en pantallas estrechas las acciones pasan debajo (responsive sin media queries)
-    <header className="surface flex flex-wrap items-center gap-4 p-5">
+    <header className={`surface flex flex-wrap gap-4 p-5 ${alignTop ? "items-start" : "items-center"}`}>
       <span aria-hidden className="grid size-16 shrink-0 place-items-center rounded-2xl bg-tone-brand-soft text-tone-brand">
         {icon}
       </span>
       {/* `min-w-0` (Tailwind): permite que el título largo haga salto de línea en vez de desbordar el flex */}
       <div className="min-w-0 flex-1">
+        {/* [Estructura común · 2026-11-24 · pedido del usuario]: badges/datos ARRIBA → título → texto en el idioma (gris) + IPA (azul) */}
+        {meta && <div className="mb-1.5 text-muted-foreground">{meta}</div>}
         <h1 className="title-page">{title}</h1>
         {children}
-        {meta && <p className="mt-1 text-muted-foreground">{meta}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </header>

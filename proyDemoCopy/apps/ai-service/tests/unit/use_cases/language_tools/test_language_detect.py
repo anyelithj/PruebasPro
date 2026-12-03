@@ -13,6 +13,7 @@ from src.modules.language_tools.application.schemas.translate_request import Tra
 from src.modules.language_tools.application.use_cases.lookup_term import LookupTermUseCase
 from src.modules.language_tools.application.use_cases.translate_text import TranslateTextUseCase
 from src.shared.domain.language_detect import detect_language, resolve_language
+from src.modules.model_router.domain.router import ModelRouter
 
 
 @pytest.mark.parametrize(
@@ -60,19 +61,19 @@ class FakeLlm:
 
 async def test_translate_auto_detecta_y_lo_devuelve():
     llm = FakeLlm({"translation": "Me gusta el café por la mañana.", "alternatives": [], "register": "neutral"})
-    res = await TranslateTextUseCase(llm, "m").execute(TranslateRequest(text="I like coffee in the morning.", source="auto"))
+    res = await TranslateTextUseCase(llm, ModelRouter.single("m")).execute(TranslateRequest(text="I like coffee in the morning.", source="auto"))
     assert res.detected_language == "en" and res.translation.startswith("Me gusta")
     assert "del inglés" in llm.prompts[0]  # La cadena trabaja con el código detectado, no con «auto»
 
 
 async def test_translate_auto_mismo_idioma_que_destino_no_llama_al_llm():
     llm = FakeLlm({"translation": "x"})
-    res = await TranslateTextUseCase(llm, "m").execute(TranslateRequest(text="Hola, ¿cómo estás?", source="auto", target="es"))
+    res = await TranslateTextUseCase(llm, ModelRouter.single("m")).execute(TranslateRequest(text="Hola, ¿cómo estás?", source="auto", target="es"))
     assert res.translation == "Hola, ¿cómo estás?" and res.detected_language == "es" and not llm.prompts
 
 
 async def test_translate_con_idioma_explicito_no_informa_deteccion():
-    res = await TranslateTextUseCase(FakeLlm({}), "m").execute(TranslateRequest(text="yes", source="en"))
+    res = await TranslateTextUseCase(FakeLlm({}), ModelRouter.single("m")).execute(TranslateRequest(text="yes", source="en"))
     assert res.detected_language is None
 
 
@@ -92,6 +93,6 @@ class FakeIpa:
 
 async def test_lookup_auto_resuelve_antes_del_ipa():
     ipa = FakeIpa()
-    translate = TranslateTextUseCase(FakeLlm({}), "m")
+    translate = TranslateTextUseCase(FakeLlm({}), ModelRouter.single("m"))
     res = await LookupTermUseCase(translate, ipa).execute(TranslateRequest(text="Danke", source="auto"))  # type: ignore[arg-type]
     assert ipa.languages == ["de"] and res.language == "de" and res.detected_language == "de"

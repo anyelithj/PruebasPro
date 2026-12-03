@@ -131,6 +131,7 @@ async def evaluate(model: str, rows: list[dict]) -> tuple[dict[str, float], list
     from pydantic import ValidationError
 
     from src.modules.feedback.infrastructure.clients.ollama_client import OllamaClient
+    from src.modules.model_router.domain.router import ModelRouter
     from src.modules.own_llm.application.schemas.corrector_io import CorrectorInput, CorrectorOutput
     from src.modules.own_llm.application.use_cases.correct_sentence import CorrectSentenceUseCase
     from src.modules.own_llm.domain.rules import RuleContext
@@ -140,14 +141,14 @@ async def evaluate(model: str, rows: list[dict]) -> tuple[dict[str, float], list
     from src.shared.exceptions.custom_errors import ModelInferenceError
 
     llm = OllamaClient(timeout=get_settings().own_llm_timeout_s)
-    use_case = CorrectSentenceUseCase(llm, (model,))
+    use_case = CorrectSentenceUseCase(llm, ModelRouter.single(model))  # Un modelo, sin respaldos: se mide ese modelo
     samples, translations = [], []
     for row in rows:
         req = CorrectorInput.model_validate(row["entrada"])
         started = perf_counter()
         parsed: CorrectorOutput | None = None
         try:
-            raw = await llm.generate(req.model_dump_json(exclude=None if req.referencias else {"referencias"}), system=CORRECTOR_PROMPT,
+            raw = await llm.generate(req.prompt_json(), system=CORRECTOR_PROMPT,
                                      model=model, json_mode=True, strict=True, temperature=0.1, max_tokens=900)  # fmt: skip
             parsed = CorrectorOutput.model_validate(json.loads(raw))
         except (ModelInferenceError, ValueError, ValidationError):

@@ -19,6 +19,7 @@ export interface LeaderboardEntry {
   totalPoints: number;
   quizzesCompleted: number;
   avgAccuracy: number;
+  avatarConfig?: Record<string, unknown> | null; // [2026-11-25]: avatar guardado del alumno (null = por defecto)
 }
 
 export interface IScoreRepository {

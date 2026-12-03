@@ -65,6 +65,13 @@ export class QuestionDto {
   @Min(5)
   timeLimitSeconds?: number;
 
+  // [2026-11-27]: guion que se escucha (listening/dictado) o frase que se dice (speaking) | `class-validator`: texto ≤ 1000
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  audioText?: string;
+
   @ApiProperty({ required: false })
   @IsOptional()
   @IsString()

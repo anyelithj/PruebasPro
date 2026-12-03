@@ -3,6 +3,7 @@ import { revalidatePath } from "next/cache";
 import { bulkPublishCurriculum, certificationPractice, createCurriculumItem, deleteCurriculumItem, listCurriculum, scanContradictions } from "@/lib/curriculum-api";
 import { slugify } from "@/lib/slug"; // [Clave natural]: mismo algoritmo de slug que el backend // [Facade]: DELETE /curriculum/:id (ADMIN) y POST /curriculum/:id/status
 import type { CertificationPractice, CurriculumItemKind } from "@/types/curriculum";
+import { IPA_CHART_EN, phonemeTopic } from "@/config/ipa-chart"; // [2026-11-26]: fonemas del alfabeto (mismos de Recursos › Pronunciación)
 // [Server Actions de recursos]: acciones de fila de la tabla de Gestión | [Patrón]: Command | [Principio]: SRP
 
 type RowResult = { ok: true } | { ok: false; message: string }; // Mismo contrato que las acciones de fila de cursos
@@ -34,6 +35,10 @@ async function publishMany(ids: string[], publish: boolean): Promise<void> {
   const r = await bulkPublishCurriculum(ids, publish);
   if (r.failed.length) {
     const done = r.changed + r.unchanged; // Ya en el estado pedido (nuevos + los que ya lo estaban)
+    // [2026-11-23 · RNF-37]: si TODOS los fallos son contenido de IA sin revisar, el mensaje dice qué hacer (antes repetía el error del backend sin salida)
+    const aiPending = r.failed.filter((f) => f.message.startsWith("Contenido generado por IA")).length; // `startsWith` (ES2015)
+    if (publish && aiPending === r.failed.length)
+      throw new Error(`Publicados ${done} de ${r.total}. ${aiPending} ${aiPending === 1 ? "elemento lo generó" : "elementos los generó"} la IA y aún no ${aiPending === 1 ? "está revisado" : "están revisados"}: ábrelos (icono «Ver»), revisa el contenido y llévalo a «Revisado» con los botones de estado («Marcar como revisado»); después vuelve a publicar.`);
     throw new Error(`${publish ? "Publicados" : "Despublicados"} ${done} de ${r.total}. ${r.failed.length} con error (vuelve a intentarlo para completar solo esos): ${r.failed[0].message}`);
   }
 }
@@ -46,6 +51,35 @@ export async function setResourcePublishedAction(id: string, publish: boolean): 
 
 // ───── Acciones por TEMA (grupo de la tabla de Gestión) ─────
 // `export type` (TS): identifica un grupo = tema + idioma + nivel + tipo
+// [publishPhonemeAction · 2026-11-26 · pedido del usuario «Pronunciación: Publicar está bloqueado; debe dejar publicar así le falten datos»]:
+//   un fonema del alfabeto SIN fichas en la BD → se crea su ficha mínima (símbolo, palabra modelo con IPA y regla del alfabeto) y se publica.
+//   Desde ahí la fila es un tema real con Ver · Editar · Despublicar · Eliminar | [Patrón]: Command + Lazy materialization | [Principio]: Fail Fast (símbolo desconocido)
+export async function publishPhonemeAction(symbol: string): Promise<RowResult> {
+  return runRow(async () => {
+    const ph = IPA_CHART_EN.flatMap((t) => t.phonemes).find((p) => p.symbol === symbol); // [Validación]: solo símbolos del alfabeto
+    if (!ph) throw new Error("Fonema desconocido.");
+    const topic = phonemeTopic(ph);
+    const existing = await groupIds({ topic, language: "en", level: "", kind: "pronunciation" });
+    const ids = existing.length
+      ? existing
+      : [
+          String(
+            ((await createCurriculumItem({
+              key: slugify(`fonema-${ph.example}-${ph.symbol}`).slice(0, 120).replace(/-+$/, "") || `fonema-${ph.example}`,
+              kind: "pronunciation",
+              language: "en",
+              level: "A1",
+              skill: "pronunciation",
+              topic,
+              provenance: "manual",
+              content: { text: ph.example, phoneme: ph.symbol, ipa: { value: ph.exampleIpa, variant: "en-GB", source: "Alfabeto fonético de la plataforma" }, ruleEs: ph.ruleEs, words: [], examples: [] },
+            })) as { id: string }).id,
+          ),
+        ];
+    await publishMany(ids, true);
+  });
+}
+
 export type TopicGroupRef = { topic: string; language: string; level: string; kind: CurriculumItemKind };
 
 const PAGE = 100; // Máximo por página que admite GET /curriculum

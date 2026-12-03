@@ -33,6 +33,11 @@ export class SongLine {
   @Column({ type: 'real', name: 'end_s', nullable: true })
   endS!: number | null;
 
+  // [Karaoke · 2026-11-22]: [[inicio, fin], …] por palabra visible como fracción 0–1 de la línea (FastAPI Alignment) · null = el reproductor estima por letras
+  // Fracciones (no segundos) → si el docente mueve la línea en el editor, las palabras la siguen sin recalcular
+  @Column({ type: 'jsonb', name: 'word_timing', nullable: true })
+  wordTiming!: [number, number][] | null;
+
   @Column({ type: 'varchar', length: 6, name: 'timing_source', nullable: true })
   timingSource!: TimingSource | null; // manual = tocado al ritmo · auto = propuesta de Alignment aceptada
 

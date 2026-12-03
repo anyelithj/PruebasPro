@@ -60,7 +60,7 @@ export default async function LessonPage(props: PageProps) {
               <p className="mb-2 type-meta font-semibold uppercase tracking-wide text-muted-foreground">
                 <KindIcon kind={it.kind} /> {KIND_META[it.kind].label}
               </p>
-              <ResourcePreview kind={it.kind} content={it.content} language={it.language} />
+              <ResourcePreview kind={it.kind} content={it.content} language={it.language} hideAnswers />
             </li>
           ))}
         </ul>

@@ -7,7 +7,10 @@ import { streamToBackend } from "../stream-proxy";
 // `prefix: ApiPrefix` (TS): un prefijo que ya no existe en el backend rompe la compilación (contrato generado, no escrito a mano)
 // `maxBytes` (opcional): límite del cuerpo comprobado ANTES de reenviar (Content-Length) → una subida enorme no ocupa a NestJS | [Seguridad]: defensa en profundidad (NestJS también limita)
 const ROUTES: ReadonlyArray<{ prefix: ApiPrefix; methods: readonly string[]; maxBytes?: number }> = [
-  { prefix: "notifications", methods: ["GET", "PATCH"] }, // SSE de la campana + /me y marcar leídas (bandeja Angular /notificaciones)
+  { prefix: "assessment", methods: ["GET", "POST", "PATCH", "DELETE"] }, // [2026-11-22]: evaluación por destrezas (escala EAD, tareas, redacción con rúbrica IA, revisión docente) · Angular /evaluacion
+  { prefix: "notifications", methods: ["GET", "POST", "PUT", "PATCH", "DELETE"] }, // [2026-11-22]: + PUT /notifications/preferences (diseño 58.2) · // SSE de la campana + /me (filtro, páginas), marcar leídas, eliminar (bandeja Angular /notificaciones) · POST = aviso del ADMIN [RF-152]
+  { prefix: "profile/me", methods: ["GET"] }, // [2026-11-25]: Angular lee el avatar guardado del usuario (Tutor, Diálogos) · solo lectura de MIS datos; los cambios siguen por Server Action
+  { prefix: "users", methods: ["GET"] }, // [RF-152 · 2026-11-18]: buscador de destinatarios de «Enviar aviso» (Angular /notificaciones/enviar) → GET /users?search= · NestJS exige @Roles(ADMIN)
   { prefix: "events", methods: ["GET"] }, // SSE con todos los eventos del usuario (progreso de exportaciones)
   { prefix: "reports/export", methods: ["GET", "POST", "DELETE"] }, // Exportación PDF/Excel (<aula-exportar> y /reportes/exportaciones)
   // Tutor IA (Angular /tutor): /chat y /chat/stream + [2026-10-28] /conversations (listar, leer, renombrar y borrar conversación; editar y borrar mensaje)

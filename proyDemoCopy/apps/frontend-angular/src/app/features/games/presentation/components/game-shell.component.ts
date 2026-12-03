@@ -96,11 +96,12 @@ import { accuracy, type GameSession, type StartInput } from '../../domain/models
         @default {
           <!-- [Preparación]: idioma, nivel y dificultad (prellenados desde el hub por ?lang=&level=&d=) -->
           <ng-content select="[gameIntro]" />
+          <!-- [2026-11-27 · selectores al 100 % en UNA fila con el botón]: \`flex flex-1\` (Tailwind) reparte el ancho; \`flex-wrap\` solo en pantallas estrechas -->
           <form
-            class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 sm:items-end"
+            class="flex flex-wrap items-end gap-3"
             (submit)="$event.preventDefault(); begin()"
           >
-            <label class="text-xs font-semibold text-muted-foreground">
+            <label class="min-w-36 flex-1 text-xs font-semibold text-muted-foreground">
               {{ tx.language }}
               <select
                 class="control mt-1 w-full"
@@ -112,7 +113,7 @@ import { accuracy, type GameSession, type StartInput } from '../../domain/models
                 }
               </select>
             </label>
-            <label class="text-xs font-semibold text-muted-foreground">
+            <label class="min-w-36 flex-1 text-xs font-semibold text-muted-foreground">
               {{ tx.level }}
               <select
                 class="control mt-1 w-full"
@@ -126,7 +127,7 @@ import { accuracy, type GameSession, type StartInput } from '../../domain/models
               </select>
             </label>
             <!-- [Tema · 2026-11-11]: al azar, un juego del docente o un tema del banco → el estudiante ve y elige qué jugar (el escenario de role-play ya es el tema) -->
-            <label class="text-xs font-semibold text-muted-foreground" [hidden]="!!scenarioId() || !!deckId()">
+            <label class="min-w-36 flex-1 text-xs font-semibold text-muted-foreground" [hidden]="!!scenarioId() || !!deckId()">
               {{ tx.theme }}
               <select
                 class="control mt-1 w-full"
@@ -150,7 +151,7 @@ import { accuracy, type GameSession, type StartInput } from '../../domain/models
                 }
               </select>
             </label>
-            <label class="text-xs font-semibold text-muted-foreground">
+            <label class="min-w-36 flex-1 text-xs font-semibold text-muted-foreground">
               {{ tx.difficulty }}
               <select
                 class="control mt-1 w-full"
@@ -165,8 +166,7 @@ import { accuracy, type GameSession, type StartInput } from '../../domain/models
             <button
               aulaButton
               type="submit"
-              size="lg"
-              class="sm:col-span-2 lg:col-span-4 sm:justify-self-start"
+              class="shrink-0"
               [loading]="facade.phase() === 'starting'"
               [disabled]="!canStart()"
             >

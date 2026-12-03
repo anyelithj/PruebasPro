@@ -106,7 +106,7 @@ export const NAV_BY_ROLE: Readonly<Record<PortalRole, readonly NavItem[]>> = {
     COURSES_ITEM,
     FAVORITES_ITEM,
     RESOURCES_ITEM,
-    { href: "/quiz", labelKey: "exams", icon: "file-text" },
+    { href: "/quiz", labelKey: "exams", icon: "file-text", also: ["/evaluacion"] }, // [2026-11-23]: la evaluación por destrezas vive DENTRO de Exámenes (sin sección propia)
     // [Feedback IA]: resumen de exámenes + detalle por pregunta con feedback
     { href: "/feedback", labelKey: "feedback", icon: "message-square" },
     // [Plan de estudio · Angular /estudio/*]: plan y recomendaciones (Sprint 5.2) | `also` → activo también en /estudio/recomendaciones
@@ -125,14 +125,14 @@ export const NAV_BY_ROLE: Readonly<Record<PortalRole, readonly NavItem[]>> = {
     COURSES_ITEM,
     FAVORITES_ITEM, // [Fix 2026-11-14]: el docente también marca ⭐ → necesita ver «Mis favoritos» (antes solo estudiante)
     RESOURCES_ITEM,
-    { href: "/quiz", labelKey: "exams", icon: "file-text" },
+    { href: "/quiz", labelKey: "exams", icon: "file-text", also: ["/evaluacion"] }, // [2026-11-23]: la evaluación por destrezas vive DENTRO de Exámenes (sin sección propia)
     CERTIFICATES_ITEM,
     ...ANGULAR_ITEMS,
   ],
   admin: [
     PROFILE_ITEM,
     { href: "/dashboard/admin", labelKey: "dashboard", icon: "layout-grid" },
-    { href: "/admin/users", labelKey: "management", icon: "users", also: ["/admin/curriculum", "/admin/courses", "/admin/activities", "/admin/certificados"] },
+    { href: "/admin/users", labelKey: "management", icon: "users", also: ["/admin/curriculum", "/admin/courses", "/admin/activities", "/admin/certificados", "/admin/soporte", "/admin/notificaciones"] }, // [2026-11-22]: + Soporte y Guía (solo estado activo)
     { href: "/teacher/students", labelKey: "students", icon: "graduation-cap" },
     // [Reportes]: activo también en las exportaciones de Angular (/reportes/exportaciones)
     { href: "/admin/reports", labelKey: "reports", icon: "chart-column", also: ["/reportes"] },
@@ -141,7 +141,7 @@ export const NAV_BY_ROLE: Readonly<Record<PortalRole, readonly NavItem[]>> = {
     COURSES_ITEM,
     FAVORITES_ITEM, // [Fix 2026-11-14]: ídem admin
     RESOURCES_ITEM,
-    { href: "/quiz", labelKey: "exams", icon: "file-text" },
+    { href: "/quiz", labelKey: "exams", icon: "file-text", also: ["/evaluacion"] }, // [2026-11-23]: la evaluación por destrezas vive DENTRO de Exámenes (sin sección propia)
     CERTIFICATES_ITEM,
     ...ANGULAR_ITEMS,
   ],

@@ -25,7 +25,9 @@ from pathlib import Path
 
 from sqlalchemy import text as sql
 
-from src.modules.own_llm.application.schemas.writing_request import OWN_MODEL_LANGUAGES, SUPPORTED_LEVELS
+from src.modules.own_llm.application.schemas.writing_request import SUPPORTED_LEVELS
+from src.shared.config.languages_config import get_language_catalog
+from src.shared.domain.languages import LANGUAGE_CODES, OwnLlmStatus, Task
 from src.modules.own_llm.application.schemas.writing_response import CorrectionDraft
 from src.modules.own_llm.infrastructure.models.writing_corrector_model import SYSTEM_PROMPT, build_prompt
 from training.writing_corrector.annex_a import annex_records  # [Tarea 6]: ejemplos del Anexo A
@@ -39,13 +41,21 @@ _SQL = sql(
 )
 
 
+def training_languages() -> tuple[str, ...]:
+    """Idiomas con el corrector propio entrenado o en evaluación (cualquiera de las dos tareas de corrección)."""
+    catalog = get_language_catalog()
+    tasks = (Task.CORRECCION_REDACCION, Task.CORRECCION_DIALOGO)
+    return tuple(c for c in LANGUAGE_CODES if any(catalog.get(c).own_llm_status(t) is not OwnLlmStatus.SIN_ENTRENAR for t in tasks))
+
+
 async def load_common_errors() -> list[dict]:
     """Errores frecuentes aprobados → ejemplos {text, language, level, target}."""
     from src.shared.config.database import async_session_factory  # Import perezoso: el script corre sin BD si solo usa --extra
 
     async with async_session_factory() as session:
-        # [Dataset]: solo los idiomas del modelo propio (OWN_MODEL_LANGUAGES en writing_request.py)
-        rows = (await session.execute(_SQL, {"langs": list(OWN_MODEL_LANGUAGES)})).mappings().all()
+        # [Dataset · Paso 1]: idiomas cuyo corrector propio no está «sin_entrenar» en config/languages.json (hoy: los mismos de antes)
+        # ponytail: el paso 7 cambia esta selección (solo revisados, con origen/licencia y elección explícita de idiomas)
+        rows = (await session.execute(_SQL, {"langs": list(training_languages())})).mappings().all()
     examples = []
     for r in rows:
         c = r["content"]

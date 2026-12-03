@@ -5,7 +5,9 @@ import ChainedStoryPage from '@features/games/presentation/pages/chained-story.p
 describe('ChainedStoryPage', () => {
   it('al empezar muestra el juego «Historia encadenada»', async () => {
     const r = await play(ChainedStoryPage, 'chained_story', 'Historia encadenada', { target: null, forbidden: [] });
-    expect(r.el.textContent).toContain('Remote work is the future');
+    // [2026-11-27]: la historia muestra desde el inicio la palabra que debe usar la frase (no el tema de debate)
+    expect(r.el.textContent).toContain('Usa esta palabra en tu frase');
+    expect(r.el.textContent).toContain('Usa la palabra: apple');
     expect(r.el.querySelector('[role="timer"]')).not.toBeNull(); // Cuenta regresiva por turno
   });
 

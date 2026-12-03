@@ -117,7 +117,8 @@ export function curatedTopics(kind: CurriculumItemKind, language: Language, leve
     // [Pronunciación · 2026-10-23 · 4.º pase]: un grupo por tema del alfabeto IPA (vocales, consonantes, tonos…) con cada fonema «/ʃ/ · chat»;
     // al elegirlo, el formulario muestra la regla de cuándo se aplica (findPhoneme). Los campos léxicos siguen al final para pronunciar palabras sueltas
     case "pronunciation":
-      return [...IPA_CHARTS[language].map((g) => ({ label: `IPA · ${g.title}`, topics: g.phonemes.map(phonemeTopic) })), vocabulary];
+      // [2026-11-26 · pedido del usuario «en el select del tema solo debe listar el alfabeto IPA»]: sin el grupo de vocabulario
+      return IPA_CHARTS[language].map((g) => ({ label: `IPA · ${g.title}`, topics: g.phonemes.map(phonemeTopic) }));
     case "example":
     case "translation":
       return [phrases];
@@ -140,6 +141,9 @@ const fold = (s: string) => s.normalize("NFD").replace(/\p{Diacritic}/gu, "").tr
 export function topicLevel(topic: string, language: Language | ""): CefrLevel | null {
   const t = fold(topic);
   if (!t) return null;
+  // [Fonema IPA · 2026-11-26 · «en pronunciación el Nivel del estudiante no se autocompleta»]: «/ʃ/ · chat» no está en ninguna lista por nivel → antes null
+  //   y el select quedaba bloqueado y vacío. Los sonidos del alfabeto IPA son base desde A1 (MCER: control fonológico) | `RegExp.test` (JS)
+  if (/^\/[^/]+\/ · /.test(topic.trim())) return "A1";
   const grammar = GRAMMAR[(language || "en") as Language];
   return LEVELS.find((l) => [VOCABULARY[l], PHRASES[l], grammar[l], TASKS[l]].some((list) => list.some((x) => fold(x) === t))) ?? null;
 }
@@ -159,12 +163,13 @@ export function textLevel(text: string, language: Language | ""): CefrLevel | nu
   return best?.level ?? null;
 }
 
-// [curatedTopicsAllLevels]: primero los temas del nivel elegido y luego los de los demás niveles (etiquetados «B1 · Gramática»)
+// [curatedTopicsAllLevels]: temas de todos los niveles en orden A1 → C2 (etiquetados «B1 · Gramática»)
 // → se puede elegir el tema antes que el nivel; al elegirlo, el nivel se ajusta solo | sin repetir temas (los fonemas IPA no dependen del nivel)
-export function curatedTopicsAllLevels(kind: CurriculumItemKind, language: Language, level: CefrLevel | ""): TopicGroup[] {
+// [2026-11-26 · pedido del usuario «el select del tema está desordenado, lista primero B1»]: SIEMPRE en orden MCER A1 → C2 (antes el nivel elegido iba primero)
+//   `_level` (TS): se conserva en la firma para no romper a los consumidores; ya no altera el orden
+export function curatedTopicsAllLevels(kind: CurriculumItemKind, language: Language, _level?: CefrLevel | ""): TopicGroup[] {
   const seen = new Set<string>();
-  const order = level ? [level, ...LEVELS.filter((l) => l !== level)] : LEVELS;
-  return order.flatMap((l) =>
+  return LEVELS.flatMap((l) =>
     curatedTopics(kind, language, l)
       .map((g) => ({ label: g.label.startsWith("IPA") ? g.label : `${l} · ${g.label}`, topics: g.topics.filter((x) => !seen.has(x) && (seen.add(x), true)) }))
       .filter((g) => g.topics.length),

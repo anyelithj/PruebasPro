@@ -53,6 +53,11 @@ class ModelInferenceError(DomainError):
     status_code = 503
     code = "MODEL_INFERENCE_ERROR"
 
+    def __init__(self, message: str, *, status_code: int | None = None, reason: str | None = None) -> None:
+        super().__init__(message, status_code=status_code)
+        # [Enrutador · Paso 4]: valor de FallbackReason (tiempo_agotado | error_ollama | sin_ram); None = sin clasificar → error_ollama
+        self.reason = reason
+
 
 class ExternalServiceError(DomainError):
     """Servicio externo (Ollama, backend NestJS) no responde."""

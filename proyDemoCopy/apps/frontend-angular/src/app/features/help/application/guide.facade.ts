@@ -3,6 +3,18 @@ import { firstValueFrom, type Subscription } from 'rxjs';
 import { I18nService } from '@core/i18n/i18n.service';
 import { HelpRepository } from '../domain/help.repository.port';
 import type { BotMode, GuideTurn } from '../domain/models/help';
+
+// [GuideSession · 2026-11-25 · pedido del usuario «Soporte y Guía con SESIONES N registradas como el Tutor»]: índice de MIS conversaciones (id del servidor + título + modo)
+// ponytail: el índice vive en localStorage (FastAPI no expone «listar mis conversaciones» del Guía); el contenido se carga del servidor al abrirla → endpoint GET /help/conversations si hace falta multi-dispositivo
+export interface GuideSession { id: string; mode: BotMode; title: string; at: string }
+const SESSIONS_KEY = 'aula.guide.sessions';
+const readSessions = (): GuideSession[] => {
+  try {
+    return JSON.parse(localStorage.getItem(SESSIONS_KEY) ?? '[]') as GuideSession[]; // `JSON.parse` (ES5): índice guardado
+  } catch {
+    return []; // Índice corrupto → empezar de cero
+  }
+};
 // [GuideFacade · Aplicación]: casos de uso «preguntar al Agente Guía (SSE)», «valorar respuesta» y «borrar conversación» + estado con signals | [Patrón]: Facade + Observer + State (idle/streaming/error) | [Principio]: SRP + DIP | [Paradigma]: Reactivo (signals; RxJS solo en el flujo)
 // [Contexto]: envía la ruta actual (`location.pathname`) y el idioma de la interfaz → «en esta pantalla…» · el rol lo pone el JWT en el servidor
 
@@ -17,7 +29,11 @@ export class GuideFacade {
   readonly streaming = signal(false);
   readonly error = signal<string | null>(null);
   readonly isEmpty = computed(() => this.turns().length === 0);
-  readonly mode = signal<BotMode>('guide'); // [2026-10-19 → 2026-10-28]: Soporte · Guía (cada modo es una conversación aparte; sin tutor) · «guide» por defecto (el manual /ayuda lo usa así)
+  readonly mode = signal<BotMode>('guide');
+  // [sessions · 2026-11-25]: todas las sesiones guardadas y las del modo activo (Soporte · Guía), más recientes primero | `computed` (signals)
+  private readonly allSessions = signal<GuideSession[]>(readSessions());
+  readonly sessions = computed(() => this.allSessions().filter((x) => x.mode === this.mode()));
+  readonly loadingSession = signal(false); // [2026-10-19 → 2026-10-28]: Soporte · Guía (cada modo es una conversación aparte; sin tutor) · «guide» por defecto (el manual /ayuda lo usa así)
 
   constructor() {
     inject(DestroyRef).onDestroy(() => this.sub?.unsubscribe()); // Cerrar el widget/página cancela la respuesta en curso
@@ -34,6 +50,7 @@ export class GuideFacade {
         switch (chunk.type) {
           case 'session':
             this.sessionId.set(chunk.sessionId);
+            this.remember(chunk.sessionId, text); // [2026-11-25]: la sesión nueva entra en «Sesiones»
             break;
           case 'token':
             this.patchLast((last) => ({ content: last.content + chunk.text }));
@@ -98,7 +115,46 @@ export class GuideFacade {
     this.sessionId.set(undefined);
     this.streaming.set(false);
     this.error.set(null);
-    if (session) await firstValueFrom(this.repo.deleteConversation(session)).catch(() => undefined); // Caducada en el servidor = ya borrada
+    if (session) {
+      this.forget(session); // [2026-11-25]: fuera de «Sesiones»
+      await firstValueFrom(this.repo.deleteConversation(session)).catch(() => undefined); // Caducada en el servidor = ya borrada
+    }
+  }
+
+  // [open · 2026-11-25]: reabre una sesión guardada → turnos desde el servidor | sesión caducada → se quita del índice
+  async open(id: string): Promise<void> {
+    if (id === this.sessionId() || this.streaming()) return;
+    this.sub?.unsubscribe();
+    this.loadingSession.set(true);
+    this.error.set(null);
+    try {
+      this.turns.set(await firstValueFrom(this.repo.conversation(id)));
+      this.sessionId.set(id);
+    } catch {
+      this.forget(id);
+      this.error.set(this.i18n.t().help.unavailableReply);
+    } finally {
+      this.loadingSession.set(false);
+    }
+  }
+
+  // [remember / forget]: alta y baja en el índice (inmutable) + persistencia | `localStorage.setItem` (Web Storage API)
+  private remember(id: string, firstMessage: string): void {
+    if (this.allSessions().some((x) => x.id === id)) return;
+    this.persist([{ id, mode: this.mode(), title: firstMessage.slice(0, 60), at: new Date().toISOString() }, ...this.allSessions()].slice(0, 50));
+  }
+
+  forget(id: string): void {
+    this.persist(this.allSessions().filter((x) => x.id !== id));
+  }
+
+  private persist(list: GuideSession[]): void {
+    this.allSessions.set(list);
+    try {
+      localStorage.setItem(SESSIONS_KEY, JSON.stringify(list));
+    } catch {
+      /* Almacenamiento lleno o bloqueado: el índice vive solo en memoria */
+    }
   }
 
   private patchLast(patch: (last: GuideTurn) => Partial<GuideTurn>): void {

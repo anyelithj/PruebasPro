@@ -16,6 +16,7 @@ from src.modules.own_llm.infrastructure.models.writing_corrector_model import (
 )
 from src.shared.domain.error_finding import ErrorFinding
 from src.shared.exceptions.custom_errors import ModelInferenceError
+from tests.unit.languages_fakes import CORRECTION_TASKS, router
 
 TEXT = "She go to school every days."
 GOOD = json.dumps(
@@ -45,9 +46,10 @@ class FakeLlm:
         return reply
 
 
-def use_case(replies: dict[str, object]) -> tuple[CorrectWritingUseCase, FakeLlm]:
+def use_case(replies: dict[str, object], approved=None) -> tuple[CorrectWritingUseCase, FakeLlm]:
     llm = FakeLlm(replies)
-    return CorrectWritingUseCase(WritingCorrectorModel(llm, ("aula-corrector", "base"))), llm
+    approved = {"en": CORRECTION_TASKS} if approved is None else approved  # Por defecto: inglés aprobado (prueba el mecanismo)
+    return CorrectWritingUseCase(WritingCorrectorModel(llm, router(approved))), llm
 
 
 async def test_own_model_answers_without_fallback():
@@ -85,8 +87,15 @@ def test_scope_rejects_unsupported_language():
         WritingRequest(text=TEXT, language="it")  # Fuera de los 7 idiomas de la plataforma
 
 
+async def test_english_not_approved_goes_straight_to_base_model():
+    """[Paso 1]: el inglés ya no tiene trato especial: sin «aprobado» en la configuración, el principal es el modelo base."""
+    uc, llm = use_case({"base": GOOD}, {})
+    res = await uc.execute(WritingRequest(text=TEXT, level="A2"))
+    assert llm.calls == ["base"] and res.model_used == "base" and not res.fallback_used
+
+
 async def test_other_languages_go_straight_to_base_model():
-    """El modelo propio solo se entrenó en inglés → francés usa el modelo base y no cuenta como respaldo."""
+    """Francés sin «aprobado» → modelo base directo; no cuenta como respaldo."""
     fr = json.dumps({"findings": [{"type": "grammar", "original": "allez", "correction": "vais", "explanation_es": "1.ª persona."}], "corrected_text": "Je vais", "explanation_es": "Conjugación."})
     uc, llm = use_case({"base": fr})
     res = await uc.execute(WritingRequest(text="Je allez au cinéma", language="fr", level="C1"))

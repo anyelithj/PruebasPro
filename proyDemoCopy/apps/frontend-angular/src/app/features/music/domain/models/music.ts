@@ -30,6 +30,8 @@ export const SongLineSchema = z.object({
   startS: z.number().nullable().default(null),
   endS: z.number().nullable().default(null),
   timingSource: z.enum(['manual', 'auto']).nullable().default(null),
+  // [Karaoke · 2026-11-22]: [inicio, fin] por palabra como fracción 0–1 de la línea (FastAPI Alignment) · null = se estima por letras
+  wordTiming: z.array(z.tuple([z.number(), z.number()])).nullable().default(null),
   reviewed: z.boolean().default(false),
   needsNativeReview: z.boolean().default(false),
 });
@@ -37,6 +39,10 @@ export type SongLine = z.infer<typeof SongLineSchema>;
 
 // [EMBED_ORIGINS · 2026-11-03]: espejo de EMBED_HOSTS (NestJS music/domain/media-links.ts) → únicos <iframe> permitidos
 export const EMBED_ORIGINS = ['https://www.youtube-nocookie.com', 'https://open.spotify.com', 'https://w.soundcloud.com', 'https://player.vimeo.com', 'https://widget.deezer.com', 'https://embed.music.apple.com'] as const;
+
+// [SONG_GENRES · 2026-11-26]: espejo de SONG_GENRES (NestJS music/domain/entities/song.entity.ts) | `as const` (TS)
+export const SONG_GENRES = ['pop', 'rock', 'ballad', 'folk', 'jazz', 'blues', 'reggae', 'latin', 'hiphop', 'electronic', 'classical', 'children', 'country', 'soul', 'other'] as const;
+export type SongGenre = (typeof SONG_GENRES)[number];
 
 export const SongSchema = z.object({
   id: z.string(),
@@ -46,6 +52,7 @@ export const SongSchema = z.object({
   titleTranslation: z.string().default(''),
   language: z.string(),
   level: z.string().nullable().transform((v) => v ?? ''), // [2026-11-16 · RF-148]: '' = aún sin nivel (se estima de la letra)
+  genre: z.enum(SONG_GENRES).nullable().catch(null).default(null), // [2026-11-26]: género musical (null = sin género) | `.catch` (Zod): valor raro → null
   status: z.enum(SONG_STATUSES),
   license: LicenseSchema,
   reviewNote: z.string().default(''),
@@ -166,6 +173,7 @@ export type LineTiming = z.infer<typeof LineTimingSchema>;
 export interface SongInput {
   title: string;
   artist?: string;
+  genre?: SongGenre; // [2026-11-26]: género musical
   language: string;
   level?: string; // [2026-11-16 · RF-148]: sin nivel → NestJS lo estima de la letra
   license: z.infer<typeof LicenseSchema>;
@@ -207,6 +215,7 @@ export const toTranscript = (l: SongLine): TranscriptLine => ({
   translation: l.translation,
   start: l.startS,
   end: l.endS,
+  wordTiming: l.wordTiming, // [2026-11-22]: karaoke palabra a palabra
 });
 
 // [tapTimings]: tiempos marcados al ritmo (inicio de cada línea) → inicio y fin; la última termina con el audio | Función pura (testeable)
@@ -227,3 +236,42 @@ export const fmtTime = (s: number | null | undefined): string =>
   s == null || Number.isNaN(s)
     ? '—'
     : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+// [Completa la letra · 2026-11-24 · pedido del usuario]: modo de práctica del karaoke — en uno de cada 3 versos falta su palabra más larga;
+// la canción se detiene al terminar ese verso y sigue cuando el alumno la escribe (o la dicta) bien | Funciones puras (testeadas) | [Paradigma]: Funcional
+export const GAP_EVERY = 3; // ponytail: hueco fijo cada 3 versos; si el docente quiere elegirlos, guardar los índices en la canción (BD)
+export interface LyricGap { readonly words: readonly string[]; readonly at: number; readonly answer: string }
+const bare = (w: string) => w.toLocaleLowerCase().replace(/[^\p{L}\p{N}']/gu, ''); // Sin signos ni mayúsculas | `\p{L}` (regex Unicode, ES2018)
+
+// [lyricGap]: hueco del verso `index` (null si no le toca o no tiene una palabra de ≥ 3 letras) | `reduce` elige la palabra más larga (la primera si empatan)
+export function lyricGap(text: string, index: number): LyricGap | null {
+  if (index % GAP_EVERY !== GAP_EVERY - 1) return null;
+  const words = text.split(/\s+/).filter(Boolean);
+  const at = words.reduce((best, w, i) => (bare(w).length > bare(words[best] ?? '').length ? i : best), 0);
+  return words.length && bare(words[at]).length >= 3 ? { words, at, answer: bare(words[at]) } : null;
+}
+
+// [gapAnswerOk]: ¿lo escrito o dictado contiene la palabra que falta? (el dictado puede traer más palabras) | Función pura
+export const gapAnswerOk = (typed: string, gap: Pick<LyricGap, 'answer'>): boolean =>
+  typed.split(/\s+/).map(bare).includes(gap.answer);
+
+// [gapHeardOk · 2026-11-29 · «el micrófono transcribe ausgehen por ausgeh'n, Spiel por Will»]: el DICTADO se compara con todas las hipótesis del
+//   reconocedor y con tolerancia: sin apóstrofos ni tildes (ausgeh'n ≈ ausgehen, Ständig ≈ standig) y 1 letra de diferencia en palabras de ≥ 5 letras
+//   Lo ESCRITO sigue usando `gapAnswerOk` (exacto) | Función pura | [Patrón]: Specification | [Paradigma]: Funcional
+// ponytail: distancia de edición fija (≤ 1); si hace falta más, comparar por fonética del idioma (p. ej. Kölner Phonetik para alemán)
+const fold = (w: string) => bare(w).normalize('NFD').replace(/[̀-ͯ']/g, ''); // `normalize('NFD')` (ES2015) separa la tilde de la letra
+function within1(a: string, b: string): boolean {
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0;
+  while (i < a.length && a[i] === b[i]) i++; // Prefijo común
+  let j = 0;
+  while (j < a.length - i && j < b.length - i && a[a.length - 1 - j] === b[b.length - 1 - j]) j++; // Sufijo común
+  return Math.max(a.length, b.length) - i - j <= 1; // Lo que queda en medio: 1 sustitución, inserción o borrado como mucho
+}
+export function gapHeardOk(heard: readonly string[], gap: Pick<LyricGap, 'answer'>): boolean {
+  const target = fold(gap.answer);
+  return heard
+    .flatMap((h) => h.split(/\s+/))
+    .map(fold)
+    .some((w) => w === target || (target.length >= 5 && within1(w, target)));
+}

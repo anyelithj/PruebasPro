@@ -1,3 +1,4 @@
+import { UserAvatarComponent } from '@shared/ui/atoms/user-avatar/user-avatar.component'; // [2026-11-25]: avatar del alumno
 import {
   ChangeDetectionStrategy,
   Component,
@@ -29,7 +30,7 @@ export function emphasize(text: string): { text: string; strong: boolean }[] {
 
 @Component({
   selector: 'aula-conversation-chat',
-  imports: [IconComponent],
+  imports: [UserAvatarComponent, IconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'flex min-h-0 flex-col' }, // [2026-11-09]: el desplazamiento queda DENTRO del registro (antes el panel entero se desplazaba y el texto pasaba bajo el campo)
   template: `
@@ -55,6 +56,10 @@ export function emphasize(text: string): { text: string; strong: boolean }[] {
       }
       @for (turn of turns(); track turn.id ?? $index) {
         <div class="group flex items-start gap-1" [class.flex-row-reverse]="turn.role === 'user'">
+          <!-- [2026-11-25 · avatar del perfil]: el alumno se ve con SU avatar (BD) junto a sus mensajes · decorativo -->
+          @if (turn.role === 'user') {
+            <aula-user-avatar class="mt-1 size-9 overflow-hidden rounded-full bg-muted" size="h-10 w-6" />
+          }
           <!-- [Semántica · 2026-10-23]: cada mensaje es un <article> del registro -->
           <article
             class="min-w-0 whitespace-pre-wrap break-words rounded-2xl px-4 py-2 text-sm"

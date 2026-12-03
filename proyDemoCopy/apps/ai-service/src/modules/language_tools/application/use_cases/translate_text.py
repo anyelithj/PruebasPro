@@ -10,21 +10,23 @@
 
 from collections.abc import Awaitable, Callable  # stdlib: tipo del puerto de referencias (función async)
 import json  # stdlib: la caché guarda las tres opciones de un título/expresión como texto JSON
-from types import MappingProxyType
+from typing import Any, TypeVar
 
 from src.modules.language_tools.application.schemas.translate_request import TranslateRequest, TranslateResponse, TranslationOption
 from src.modules.language_tools.domain.interfaces.llm_client import LlmPort
 from src.modules.language_tools.domain.interfaces.translation_cache import TranslationCachePort
 from src.modules.language_tools.domain.translation_rules import curated_options, glossary_hints, is_acceptable, normalize_spanish, quick_translation
 from src.modules.own_llm.domain.rules import opening_marks  # [2026-11-13]: ¿? y ¡! completos con la MISMA regla del corrector (DRY)
-from src.shared.clients.llm_json import generate_json
+from src.shared.clients.llm_json import generate_json_strict
 from src.shared.domain.language_detect import resolve_language
+from src.modules.model_router.application.fallback_chain import ChainResult, run_chain
+from src.modules.model_router.domain.router import ModelRouter, Route
+from src.shared.domain.fallback import FallbackReason, RejectedOutput
+from src.shared.domain.languages import LANGUAGE_CODES, NAME_ES, Task
 from src.shared.domain.llm_output import parse_translation
 
 # [Nombre del idioma en español]: lo entiende mejor el LLM que el código ISO | `MappingProxyType`: solo lectura
-LANGUAGE_NAMES = MappingProxyType(
-    {"en": "inglés", "fr": "francés", "de": "alemán", "es": "español", "pt": "portugués", "zh": "chino mandarín", "ru": "ruso"}
-)
+LANGUAGE_NAMES = NAME_ES  # [Paso 1 del enrutador]: nombres únicos de la plataforma (src/shared/domain/languages.py)
 # [Reglas comunes · DRY]: las usan la traducción suelta y la de líneas por lotes (EnrichLines)
 TRANSLATION_RULES = (
     "Traduces para estudiantes hispanohablantes. Reglas: español neutro de Latinoamérica con «tú» (nunca «vos» ni voseo: "
@@ -67,6 +69,7 @@ STRICT_NOTE = "IMPORTANTE: tu respuesta anterior no era una traducción válida 
 UNAVAILABLE = "unavailable"  # Modelo cuando el LLM no respondió (la UI muestra el IPA y avisa)
 DETERMINISTIC = "dictionary"  # Modelo cuando tradujo el diccionario/glosario (sin LLM)
 _TEMPERATURE = 0.1  # Baja: la traducción no debe «inventar» (antes 0.2 por defecto)
+T = TypeVar("T")  # Valor que devuelve `check` (traducción o tres opciones)
 
 
 def system_with_glossary(base: str, texts: list[str], source: str) -> str:
@@ -94,16 +97,36 @@ async def reference_block(lookup: ReferenceLookup | None, text: str, source: str
 
 
 class TranslateTextUseCase:
-    def __init__(self, llm: LlmPort, model: str, cache: TranslationCachePort | None = None, references: ReferenceLookup | None = None) -> None:
+    def __init__(self, llm: LlmPort, router: ModelRouter, cache: TranslationCachePort | None = None, references: ReferenceLookup | None = None) -> None:
         self._references = references  # [Tarea 9]: None = sin RAG (tests y lote de EnrichLines)
         self._llm = llm  # [DI por constructor]: el router inyecta el OllamaClient compartido
-        self._model = model
+        self._router = router  # [Paso 4b]: (traduccion, idioma) → principal + respaldos
         self._cache = cache  # [DI]: caché compartida del proceso (None en tests → resultados independientes)
 
     @property
     def llm(self) -> LlmPort:
         """LLM compartido con EnrichLines (traducción por lotes con el mismo cliente). `@property`: acceso de solo lectura."""
         return self._llm
+
+    def route(self, source: str, target: str = "es") -> Route:
+        """Ruta de (traduccion, idioma): el idioma que se estudia es el lado que no es español. [Paso 4b]"""
+        language = source if source != "es" else target
+        return self._router.resolve(Task.TRADUCCION, language if language in LANGUAGE_CODES else None)
+
+    async def run_json(
+        self, route: Route, prompt: str, system: str, max_tokens: int, check: Callable[[dict[str, Any]], T | None], temperature: float = _TEMPERATURE
+    ) -> ChainResult[tuple[T, dict[str, Any]]]:
+        """[Paso 4b]: recorre la ruta con el mecanismo único de respaldo. En cada modelo: JSON → `check`; si la salida no sirve, UN
+        reintento con STRICT_NOTE en el mismo modelo (como antes); sigue mal → «validacion» y siguiente modelo."""
+
+        async def attempt(model: str) -> tuple[T, dict[str, Any]]:
+            for sys in (system, f"{system}\n{STRICT_NOTE}"):
+                data = await generate_json_strict(self._llm, prompt, system=sys, model=model, max_tokens=max_tokens, temperature=temperature)
+                if (value := check(data)) is not None:
+                    return value, data
+            raise RejectedOutput(FallbackReason.VALIDACION, "traducción no aceptable tras el reintento")
+
+        return await run_chain(route.chain, attempt, label="traducción", ram_fallbacks=route.ram_fallbacks)
 
     def known(self, text: str, source: str, target: str = "es") -> str | None:
         """Traducción SIN LLM: diccionario/glosario o caché. [Patrón]: Chain of Responsibility (primeros eslabones)."""
@@ -141,22 +164,20 @@ class TranslateTextUseCase:
         short = len(text.split()) <= _SHORT_MAX_WORDS
         system = system_with_glossary(_SYSTEM_SHORT if short else _SYSTEM, [text], req.source)
         max_tokens = _SHORT_MAX_TOKENS if short else 300
-        data = await generate_json(self._llm, prompt, system=system, max_tokens=max_tokens, temperature=_TEMPERATURE)
-        translation = self.accept(text, data, req.source, req.target)
-        if translation is None and data is not None:  # [Reintento único]: el LLM respondió, pero mal (JSON, inglés, glosario)
-            data = await generate_json(self._llm, prompt, system=f"{system}\n{STRICT_NOTE}", max_tokens=max_tokens, temperature=_TEMPERATURE)
-            translation = self.accept(text, data, req.source, req.target)  # Sigue mal → «no disponible» (nunca basura en la UI)
-        if translation is None:
-            return TranslateResponse(translation="", model=UNAVAILABLE)
-        register = (data or {}).get("register")
-        alternatives = (data or {}).get("alternatives")
+        result = await self.run_json(self.route(req.source, req.target), prompt, system, max_tokens, lambda d: self.accept(text, d, req.source, req.target))
+        if result.value is None:  # Ningún modelo dio una traducción aceptable → «no disponible» (nunca basura en la UI)
+            return TranslateResponse(translation="", model=UNAVAILABLE, motivo_respaldo=result.reason)
+        translation, data = result.value
+        register = data.get("register")
+        alternatives = data.get("alternatives")
         return TranslateResponse(
             translation=translation,
             # `isinstance` + comprensión: solo alternativas de texto que no parezcan JSON
             alternatives=[a for a in (parse_translation(x) for x in (alternatives if isinstance(alternatives, list) else [])) if a][:3],
             tone=register if register in ("formal", "informal", "neutral") else "neutral",
-            model=self._model,
+            model=result.model or UNAVAILABLE,
             references=used,
+            motivo_respaldo=result.reason,
         )
 
     async def translate_line(self, text: str, source: str, context: str = "") -> str | None:
@@ -172,16 +193,21 @@ class TranslateTextUseCase:
         if found is None and self._cache and (hit := self._cache.get(text, source, slot)):
             found, model = tuple(json.loads(hit)), "cache"
         refs, used = await reference_block(self._references, text, source) if found is None else ("", [])
-        for strict in ("", f"\n{STRICT_NOTE}"):
-            if found is not None:
-                break
-            data = await generate_json(self._llm, f"{refs}Título o expresión en {LANGUAGE_NAMES[source]}:\n{text}", system=_SYSTEM_OPTIONS + strict, max_tokens=160, temperature=_TEMPERATURE)
-            opts = tuple(opening_marks(normalize_spanish(parse_translation((data or {}).get(k), text) or "")) for k in _OPTION_ORDER)
-            if all(opts) and is_acceptable(text, opts[0], source):  # Las tres presentes y la natural no es copia ni sigue en el idioma original
-                found, model = opts, self._model
-                if self._cache:
-                    self._cache.put(text, source, json.dumps(opts, ensure_ascii=False), slot)
+        reason: FallbackReason | None = None
         if found is None:
-            return TranslateResponse(translation="", model=UNAVAILABLE)
+
+            def check(data: dict[str, Any]) -> tuple[str, ...] | None:
+                opts = tuple(opening_marks(normalize_spanish(parse_translation(data.get(k), text) or "")) for k in _OPTION_ORDER)
+                return opts if all(opts) and is_acceptable(text, opts[0], source) else None  # Las tres presentes y la natural no es copia
+
+            prompt = f"{refs}Título o expresión en {LANGUAGE_NAMES[source]}:\n{text}"
+            result = await self.run_json(self.route(source), prompt, _SYSTEM_OPTIONS, 160, check)
+            reason = result.reason
+            if result.value is not None and result.model is not None:
+                found, model = result.value[0], result.model
+                if self._cache:
+                    self._cache.put(text, source, json.dumps(found, ensure_ascii=False), slot)
+        if found is None:
+            return TranslateResponse(translation="", model=UNAVAILABLE, motivo_respaldo=reason)
         options = [TranslationOption(tipo=k, texto=v) for k, v in zip(_OPTION_ORDER, found, strict=True)]  # type: ignore[arg-type]
-        return TranslateResponse(translation=found[0], options=options, model=model, references=used)
+        return TranslateResponse(translation=found[0], options=options, model=model, references=used, motivo_respaldo=reason)

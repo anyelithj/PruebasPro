@@ -23,6 +23,7 @@ import { CefrLevel } from '../../../../shared/domain/cefr-level.vo';
 import { Language } from '../../../../shared/domain/language.vo';
 import { LanguageSkill } from '../../../../shared/domain/language-skill.vo';
 import { CurriculumItemKind } from '../../domain/value-objects/curriculum-item-kind.vo';
+import { EXERCISE_TYPES, type ExerciseType } from '../../domain/content/curriculum-content.schema';
 import { Provenance } from '../../domain/value-objects/provenance.vo';
 import { ReviewStatus } from '../../domain/value-objects/review-status.vo';
 // [DTOs Curriculum]: contratos HTTP de entrada validados antes de llegar al caso de uso | [Patrón]: DTO + Validation Pipeline | [Principio]: SRP + ISP | [Paradigma]: Declarativo (decoradores)
@@ -349,6 +350,26 @@ export class GenerateContentDraftDto {
   @IsString({ each: true })
   @MaxLength(160, { each: true })
   exclude?: string[];
+  // [examples · 2026-11-24]: regla gramatical → «¿Cuántos ejemplos?» de UNA regla (antes la cantidad creaba varias reglas)
+  @ApiPropertyOptional({ minimum: 1, maximum: 10 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(10)
+  examples?: number;
+  // [exerciseType · 2026-11-26 · pedido del usuario «escoger el tipo de preguntas a crear»]: tipo de pregunta del ejercicio; sin él → opción múltiple
+  //   `@IsIn` (class-validator): lista cerrada = la del esquema Zod del dominio (EXERCISE_TYPES) | [Principio]: SSOT
+  @ApiPropertyOptional({ enum: EXERCISE_TYPES })
+  @IsOptional()
+  @IsIn(EXERCISE_TYPES)
+  exerciseType?: ExerciseType;
+  // [draft · 2026-11-26 · «pedí 9 tablas y solo creó una»]: regla gramatical YA generada que se envía de vuelta para completar lo que falte
+  //   (tablas, lectura, estructuras) con un plazo nuevo → el formulario lo pide en rondas hasta tener todas las tablas | `@IsObject` (class-validator)
+  @ApiPropertyOptional({ type: 'object', additionalProperties: true })
+  @IsOptional()
+  @IsObject()
+  draft?: Record<string, unknown>;
 }
 
 // [Sugerir temas]: combinación obligatoria; el tipo afina la propuesta

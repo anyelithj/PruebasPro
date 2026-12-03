@@ -1,7 +1,7 @@
 import { IconComponent } from '@shared/ui/atoms/icon/icon.component';
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { PronunciationButtonComponent } from '@shared/ui/molecules/pronunciation-button/pronunciation-button.component';
-import { markWhy, RIGHT_CLS, WRONG_CLS, type TranscriptLine } from '@shared/ui/organisms/synced-transcript/transcript-line.model';
+import { markWhy, RIGHT_CLS, sungWords, WRONG_CLS, type TranscriptLine } from '@shared/ui/organisms/synced-transcript/transcript-line.model';
 // [TranscriptLineComponent · Molécula · Sprint 9.7 · RF-117/RF-119/RF-123]: una línea con su IPA y su traducción; la actual con aria-current, negrita y subrayado (no solo color) | [Patrón]: Atomic Design (molécula) + Presentational Component | [Principio]: SRP | [Paradigma]: Declarativo
 // [A11y/i18n]: cada fragmento lleva su `lang` (zh-Hans, ru…) y el IPA la variante `-fonipa` → los lectores de pantalla no leen el IPA como texto del idioma · área táctil completa para saltar a la línea
 
@@ -42,7 +42,8 @@ const LANG_TAG: Readonly<Record<string, string>> = { zh: 'zh-Hans' }; // El rest
           <!-- [Karaoke · 2026-10-23]: con avance conocido, las palabras ya cantadas se pintan con el degradado de marca (el marcador «corre» por la letra) -->
           @if (sung() !== null) {
             @for (w of words(); track $index) {
-              <span class="rounded transition-colors duration-200" [class]="$index < sung()! ? 'bg-primary text-white' : ''">{{ w }}</span>{{ ' ' }}
+              <!-- [2026-11-22]: cantadas = fondo de marca · la que SUENA ahora = además subrayado grueso y ligera escala (no solo color: WCAG 1.4.1) -->
+              <span class="rounded px-0.5 transition-all duration-150" [class]="$index < sung()! - 1 ? 'bg-primary text-white' : $index === sung()! - 1 ? 'bg-primary text-white underline decoration-4 underline-offset-4 scale-105 inline-block' : ''" [attr.aria-current]="$index === sung()! - 1 ? 'true' : null">{{ w }}</span>{{ ' ' }}
             }
           } @else {
             {{ line().text }}
@@ -98,16 +99,10 @@ export class TranscriptLineComponent {
   );
   // [words/sung]: palabras de la línea y cuántas ya sonaron (reparto uniforme del tiempo del verso) | `Math.ceil`: la palabra en curso ya se marca
   protected readonly words = computed(() => this.line().text.split(/\s+/).filter(Boolean));
+  // [2026-11-22 · karaoke real]: con marcas por palabra (FastAPI Alignment) se usa el inicio real de cada palabra; sin ellas, reparto por letras | `sungWords` (pura, testeada)
   protected readonly sung = computed(() => {
     const p = this.progress();
-    if (p === null) return null;
-    if (p <= 0) return 0;
-    // [2026-11-10 · «a la sincronía le falta un poco»]: el tiempo se reparte por letras (una palabra larga dura más que «a»), no igual por palabra
-    const w = this.words();
-    const total = w.reduce((n, x) => n + x.length + 1, 0);
-    let acc = 0;
-    const k = w.findIndex((x) => (acc += x.length + 1) / total >= p);
-    return p >= 1 ? w.length : k + 1;
+    return p === null ? null : sungWords(this.words(), p, this.line().wordTiming);
   });
   // [Responsive]: dos columnas desde md; en móvil la traducción va debajo del original
   protected readonly cols = computed(() => (this.showTranslation() ? 'md:grid-cols-2' : ''));

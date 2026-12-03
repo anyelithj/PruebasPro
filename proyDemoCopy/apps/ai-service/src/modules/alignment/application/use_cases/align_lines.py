@@ -7,7 +7,7 @@
 
 from src.modules.alignment.application.schemas.align_request import AlignRequest
 from src.modules.alignment.application.schemas.align_response import AlignResponse, LineTimingOut
-from src.modules.alignment.domain.text_matching import align
+from src.modules.alignment.domain.text_matching import align, word_fractions
 from src.modules.speech.domain.interfaces.speech_to_text import SpeechToText
 from src.shared.exceptions.custom_errors import ValidationDomainError
 
@@ -23,8 +23,10 @@ class AlignLinesUseCase:
         if len(audio) > self._max:
             raise ValidationDomainError(f"El audio supera el máximo de {self._max // (1024 * 1024)} MB")
         transcript = await self._stt.transcribe(audio, req.language)
+        timings = align(req.lines, transcript.words)
+        spans = word_fractions(req.lines, transcript.words, timings)  # [2026-11-22 · karaoke]: palabra a palabra (fracciones de la línea)
         return AlignResponse(
-            lines=[LineTimingOut(**t.__dict__) for t in align(req.lines, transcript.words)],
+            lines=[LineTimingOut(**t.__dict__, words=spans[t.index]) for t in timings],
             kind=req.kind,
             proposed=req.kind == "song",
             duration=transcript.duration,

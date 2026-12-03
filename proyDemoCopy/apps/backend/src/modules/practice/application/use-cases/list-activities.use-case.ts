@@ -36,9 +36,12 @@ export class ListActivitiesUseCase {
         : {}),
     };
     // [Constructor del docente]: `mine` → solo las suyas (borradores incluidos) · resto: publicadas
+    // [Fix 2026-11-22 · «Gestión no muestra lo mismo que las tarjetas»]: el ADMIN gestiona TODAS (cualquier autor y estado), el docente solo las suyas | mismo criterio que Music, Reading y GameDecks | [Principio]: consistencia + mínimo privilegio
     const where =
       isStaff(actor) && filter.mine
-        ? { ...base, createdBy: actor.id }
+        ? actor.role === 'ADMIN'
+          ? base
+          : { ...base, createdBy: actor.id }
         : { ...base, status: 'published' as const };
     return this.activities.find({
       where,

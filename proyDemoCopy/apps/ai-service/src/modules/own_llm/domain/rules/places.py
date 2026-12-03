@@ -7,6 +7,7 @@ solo se marca tras el verbo «être» · alemán y ruso: el gentilicio cambia de
 [Patrón]: Lookup Table por idioma + reglas puras | [Principio]: datos curados (no inventados) + OCP | [Paradigma]: Funcional.
 """
 
+import re  # stdlib: tipo de los Match de WORD
 import unicodedata  # stdlib: quitar tildes para comparar «Mexico» con «México»
 from collections.abc import Mapping
 from types import MappingProxyType
@@ -56,6 +57,32 @@ def _sentence_start(text: str, start: int) -> bool:
     return not before or before[-1] in ".!?…"
 
 
+# [Paso 3 · «Columbia» en nombres propios]: se corrige solo como país; nunca dentro de un nombre propio en ningún idioma
+# (Columbia University, British Columbia, District of Columbia, Columbia Pictures, Columbia River, Universidad de Columbia, Columbia Británica…)
+_COLUMBIA_AFTER = frozenset(
+    "university universität universidad universidade université pictures river records británica britânica britannique".split()
+)
+_COLUMBIA_BEFORE = frozenset(
+    "british britisch district distrito río rio fleuve rivière fluss university universität universidad universidade université".split()
+)
+_CONNECTORS = frozenset("of the de del da do du".split())  # «District of Columbia», «Universidad de Columbia», «río de la…»
+_JOINED = frozenset({"", "-"})  # Palabras unidas por espacio o guion (no por un punto: «Columbia. Bogotá…» son dos oraciones)
+
+
+def _proper_columbia(text: str, words: list[re.Match[str]], k: int) -> bool:
+    """¿«Columbia» (words[k]) forma parte de un nombre propio? Función pura."""
+    if k + 1 < len(words):
+        nxt = words[k + 1]
+        joined = text[words[k].end() : nxt.start()].strip() in _JOINED
+        name = nxt.group()
+        if joined and (name.lower() in _COLUMBIA_AFTER or (name[:1].isupper() and name not in ("I", "I'm", "I’m"))):
+            return True
+    j = k - 1
+    while j >= 0 and k - j <= 2 and words[j].group().lower() in _CONNECTORS:  # Salta «of», «de», «the»… (máximo dos)
+        j -= 1
+    return j >= 0 and re.split(r"['’]", words[j].group().lower())[-1] in _COLUMBIA_BEFORE  # «l'université» → «université»
+
+
 def place_findings(text: str, ctx: RuleContext) -> list[F]:
     """Hallazgos de países y gentilicios del idioma `ctx.language` (el chino no tiene mayúsculas). Función pura."""
     names = COUNTRIES.get(ctx.language)
@@ -67,11 +94,10 @@ def place_findings(text: str, ctx: RuleContext) -> list[F]:
     out: list[F] = []
     for k, m in enumerate(words):
         w, start, end = m.group(), m.start(), m.end()
-        nxt = words[k + 1].group() if k + 1 < len(words) else ""
         prev = words[k - 1].group().lower() if k else ""
         if _plain(w) == "columbia" and ctx.language in COLOMBIA and ctx.language != "ru":
             # «Columbia University», «British Columbia», «District of Columbia», «Columbia Británica» son lugares reales → no se tocan
-            if nxt[:1].isupper() or prev in ("british", "of") or nxt.lower() in ("británica", "britannique", "britânica"):
+            if _proper_columbia(text, words, k):
                 continue
             right = COLOMBIA[ctx.language]
             out.append(F(type=T.SPELLING, original=w, correction=right, start=start, end=end, explanation_es=(

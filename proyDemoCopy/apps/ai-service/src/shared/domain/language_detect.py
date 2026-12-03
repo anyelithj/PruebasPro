@@ -11,6 +11,7 @@ import re
 from dataclasses import dataclass
 from types import MappingProxyType
 
+from src.shared.domain.languages import LANGUAGE_CODES
 from src.shared.domain.text_norm import words
 
 try:  # [Dependencia opcional]: sin langdetect el detector sigue funcionando con las dos primeras reglas | [Principio]: Graceful Degradation
@@ -24,12 +25,12 @@ except ImportError:  # pragma: no cover - depende del entorno
         """Sustituto para que el `except` funcione sin la librería."""
 
 
-SUPPORTED = ("en", "es", "fr", "de", "pt", "zh", "ru")  # Espejo de LanguageCode (language_voices) y del enum Language de NestJS
+SUPPORTED = LANGUAGE_CODES  # [Paso 1]: lista única de la plataforma (src/shared/domain/languages.py)
 DEFAULT = "en"  # Idioma más estudiado en la plataforma → respuesta cuando no hay evidencia
 
 # [Escritura]: `\u0400-\u04FF` (Unicode Cyrillic) · `\u4E00-\u9FFF` (CJK Unified Ideographs) → sin ambigüedad entre los 7 idiomas
-_CYRILLIC = re.compile(r"[\u0400-\u04FF]")
-_CJK = re.compile(r"[\u3400-\u4DBF\u4E00-\u9FFF]")
+CYRILLIC = re.compile(r"[\u0400-\u04FF]")
+CJK = re.compile(r"[\u3400-\u4DBF\u4E00-\u9FFF]")
 
 # [Marcadores]: palabras funcionales frecuentes y casi exclusivas de cada idioma | `MappingProxyType` (stdlib): tabla de solo lectura
 _MARKERS = MappingProxyType(
@@ -118,9 +119,9 @@ def _by_langdetect(text: str, among: frozenset[str] | None = None) -> Detection 
 
 def detect_language(text: str) -> Detection:
     """Idioma más probable de `text` entre SUPPORTED. Nunca lanza. [Patrón]: Chain of Responsibility."""
-    if _CJK.search(text):
+    if CJK.search(text):
         return Detection("zh", 0.99, "script")
-    if _CYRILLIC.search(text):
+    if CYRILLIC.search(text):
         return Detection("ru", 0.99, "script")
     scores = _marker_scores(text)
     best = max(scores, key=lambda k: scores[k])  # `max(key=…)`: idioma con más puntos

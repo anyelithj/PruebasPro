@@ -20,11 +20,12 @@ class CorrectWritingUseCase:
     async def execute(self, req: WritingRequest) -> WritingResponse:
         started = perf_counter()
         language, detected = resolve_language(req.language, req.text)  # [2026-10-27]: «auto» → idioma detectado (sin LLM)
-        draft, model = await self._corrector.correct(req.text.strip(), language, req.level, req.context)
+        draft, model, reason = await self._corrector.correct(req.text.strip(), language, req.level, req.context)
         return WritingResponse(
             **draft.model_dump(),  # `**` (Python): desempaqueta los campos de la corrección
             model_used=model,
             fallback_used=model != self._corrector.chain_for(language)[0],  # Respaldo = no respondió el primero de la cadena de ESE idioma
+            motivo_respaldo=reason,  # [Paso 4]: null si respondió el principal
             latency_ms=round((perf_counter() - started) * 1000),
             language=language,
             detected_language=detected,

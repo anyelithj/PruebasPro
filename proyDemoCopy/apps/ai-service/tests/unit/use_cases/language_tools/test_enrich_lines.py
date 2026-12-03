@@ -10,6 +10,7 @@ from src.modules.language_tools.application.schemas.lines_request import LinesRe
 from src.modules.language_tools.application.use_cases.enrich_lines import IPA_UNAVAILABLE, EnrichLinesUseCase
 from src.modules.language_tools.application.use_cases.translate_text import TranslateTextUseCase
 from src.modules.language_tools.domain.interfaces.speech_synthesizer import SpeechUnavailableError
+from src.modules.model_router.domain.router import ModelRouter
 
 
 class BatchLlm:
@@ -44,7 +45,7 @@ class FakePhonetizer:
 
 
 def _use_case(llm: BatchLlm, phonetizer: FakePhonetizer | None = None, budget: float = 5.0) -> EnrichLinesUseCase:
-    return EnrichLinesUseCase(TranslateTextUseCase(llm, "m"), phonetizer or FakePhonetizer(), budget_s=budget)
+    return EnrichLinesUseCase(TranslateTextUseCase(llm, ModelRouter.single("m")), phonetizer or FakePhonetizer(), budget_s=budget)
 
 
 async def test_letra_larga_se_traduce_en_lotes_de_20():

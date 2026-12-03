@@ -1,19 +1,25 @@
+import { DownloadMenu } from "@/components/curriculum/DownloadMenu"; // [2026-11-28]: icono «Descargar» como en la cabecera del tema
 import { Sparkles, TriangleAlert } from "lucide-react"; // [2026-10-23]: iconos SVG uniformes (antes emojis)
 import { ResourceBackLink } from "@/components/curriculum/ResourceBackLink"; // [2026-10-24]: «Volver a vocabulario / pronunciación…» según el tipo
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { getCurriculumItem, searchCurriculumSources } from "@/lib/curriculum-api";
+import { getCurriculumItem } from "@/lib/curriculum-api";
 import { getCurrentUserPayload } from "@/lib/auth";
 import { Role } from "@/lib/constants";
 import { ApiError } from "@/lib/errors";
 import { languageLabel } from "@/lib/languages";
-import { CurriculumItemForm } from "@/components/curriculum/CurriculumItemForm";
+import { RowActions } from "@/components/admin/RowActions"; // [2026-11-25]: Editar · Publicar · Eliminar en la cabecera
+import { deleteResourceAction, setResourcePublishedAction } from "../actions";
 import { ProvenanceBadge, StatusBadge } from "@/components/curriculum/CurriculumBadges";
 import { ReviewStatusActions } from "@/components/curriculum/ReviewStatusActions";
 import { ResourcePreview } from "@/components/curriculum/ResourcePreview";
+import { PronunciationItemsTable } from "@/components/curriculum/PronunciationItemsTable"; // [2026-11-27]: pronunciación = MISMA tabla «Cuándo se usa» de la ficha del fonema
 import { GenerationTrace } from "@/components/curriculum/GenerationTrace";
+import { DetailHeader } from "@/components/shared/DetailHeader"; // [2026-11-24]: misma cabecera que el tema de Gestión
+import { KindIcon } from "@/components/shared/KindIcon";
+import { TopicTitle } from "@/components/language/TopicTitle"; // Tema en el idioma estudiado + IPA + audio
 import { CONTRADICTION_FLAG, KIND_META, PROVENANCE_LABEL, SKILL_LABEL } from "@/types/curriculum";
-// [Página /admin/curriculum/:id]: detalle de un recurso — vista previa, estado de publicación, edición e historial | [Patrón]: Container (RSC) + Composite | [Principio]: SRP | [Tecnología]: Next.js Server Component
+// [Página /admin/curriculum/:id]: BORRADOR/detalle de un recurso — vista previa, estado de publicación, trazabilidad e historial (la edición vive en /editar desde 2026-11-25) | [Patrón]: Container (RSC) + Composite | [Principio]: SRP | [Tecnología]: Next.js Server Component
 
 export const metadata: Metadata = {
   title: "Recurso",
@@ -39,39 +45,55 @@ export default async function CurriculumItemPage(props: { params: Promise<{ id: 
   const { item, revisions = [], generation = null } = view; // Default en desestructuración (ES2015)
   // [¿Editado por una persona?]: el contenido guardado difiere del que propuso la IA | `JSON.stringify` (JS): comparación estructural simple (ambos normalizados por el mismo esquema)
   const humanEdited = generation ? JSON.stringify(generation.content) !== JSON.stringify(item.content) : undefined;
-  // [Precarga en paralelo]: rol, "Contenido propio" y la fuente actual del recurso | `Promise.all` (ES2015)
-  const [user, ownList, currentList] = await Promise.all([
-    getCurrentUserPayload(),
-    searchCurriculumSources({ limit: 1 }).catch(() => []),
-    item.sourceId && item.source ? searchCurriculumSources({ search: item.source, limit: 10 }).catch(() => []) : Promise.resolve([]),
-  ]);
-  const ownSource = ownList.find((s) => s.isOwnContent) ?? null;
-  const initialSource = currentList.find((s) => s.id === item.sourceId) ?? null;
+  const user = await getCurrentUserPayload(); // Rol: solo ADMIN aprueba y elimina
+  const isAdmin = user?.role === Role.ADMIN;
   const meta = KIND_META[item.kind];
   const ipaVariant = (item.content.ipa as { variant?: string } | undefined)?.variant; // `?.` (ES2020): solo tipos con IPA
 
+  const isGrammar = item.kind === "grammar_rule"; // [2026-11-25]: la regla gramatical muestra solo la ficha (sin paneles de flujo)
   return (
     // [Semántica]: <div> (el layout del portal ya aporta el <main>)
     <div className="w-full space-y-5 py-4">
       <ResourceBackLink kind={item.kind} href={`/admin/curriculum?kind=${item.kind}`} memo="content" />
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="type-meta text-muted-foreground">
-            <span aria-hidden>{meta.icon}</span> {meta.label} · {languageLabel(item.language)} · {item.level} · {SKILL_LABEL[item.skill]}
-          </p>
-          <h1 className="title-page">{item.topic}</h1>
-          <div className="mt-2 flex flex-wrap items-center gap-2">
+      {/* [Cabecera común de Gestión · 2026-11-24 · pedido del usuario]: DetailHeader (surface) → badges ARRIBA · título · tema en el idioma (gris) + IPA (azul) · clave y versión */}
+      <DetailHeader
+        icon={<KindIcon kind={item.kind} className="size-8" />}
+        title={item.topic}
+        alignTop
+        meta={
+          <span className="flex flex-wrap items-center gap-1.5">
+            <span className="badge bg-tone-brand-soft text-tone-brand">{meta.label}</span>
+            <span className="badge bg-muted text-foreground">{languageLabel(item.language)}</span>
+            <span className="badge bg-muted text-foreground">{item.level}</span>
+            <span className="badge bg-muted text-foreground">{SKILL_LABEL[item.skill]}</span>
             <StatusBadge status={item.reviewStatus} />
             <ProvenanceBadge provenance={item.provenance} />
-            <span className="font-mono text-[11px] text-muted-foreground">
-              {item.key} · v{item.version}
-            </span>
-          </div>
-        </div>
-      </header>
+          </span>
+        }
+        // [Acciones de la cabecera · 2026-11-25 · «el encabezado no tiene los iconos de editar, publicar y eliminar»]: RowActions (iconos + Tip)
+        //   Editar → página /editar · Publicar recorre el flujo hasta «aprobado» (solo ADMIN aprueba) · Eliminar con confirmación y vuelta al listado
+        actions={
+          // [2026-11-28 · pedido del usuario «el borrador y Ver detalle deben tener los mismos iconos que el tema»]: Descargar · Editar · Publicar · Eliminar (diseño uniforme)
+          <>
+          <DownloadMenu iconOnly filters={{ topic: item.topic, language: item.language, level: item.level, kind: item.kind }} />
+          <RowActions
+            title={item.topic}
+            editHref={`/admin/curriculum/${item.id}/editar`}
+            publish={{ isPublished: item.reviewStatus === "approved", toggle: setResourcePublishedAction.bind(null, item.id, item.reviewStatus !== "approved") }}
+            onDelete={isAdmin ? deleteResourceAction.bind(null, item.id) : undefined}
+            deleteTitle={`Eliminar «${item.topic}»`}
+            afterDeleteHref={`/admin/curriculum?kind=${item.kind}`}
+          />
+          </>
+        }
+      >
+        <TopicTitle topic={item.topic} language={item.language} className="mt-1" large />
+        <p className="mt-1 font-mono text-[11px] text-muted-foreground">{item.key} · v{item.version}</p>
+      </DetailHeader>
 
       {/* [Vista previa + estado]: lo primero que se ve es CÓMO queda el recurso y en qué punto del flujo está */}
-      <div className="grid gap-4 lg:grid-cols-2">
+      {/* [2026-11-19]: la ficha de regla gramatical (diseño docs/12) ocupa todo el ancho; el estado de publicación va debajo */}
+      <div className={`grid gap-4 ${isGrammar ? "" : "lg:grid-cols-2"}`}>
         <section className="surface p-5" aria-labelledby="preview-title">
           <h2 id="preview-title" className="title-overline mb-3 text-muted-foreground">
             Así lo verá el estudiante
@@ -82,9 +104,13 @@ export default async function CurriculumItemPage(props: { params: Promise<{ id: 
               <TriangleAlert aria-hidden className="inline size-4 align-[-0.125em]" /> Este recurso es de {languageLabel(item.language)} pero su pronunciación es «{ipaVariant}». Corrige el contenido abajo o usa «<Sparkles aria-hidden className="inline size-4 align-[-0.125em]" /> Generar con IA».
             </p>
           )}
-          <ResourcePreview kind={item.kind} content={item.content} language={item.language} />
+          {/* [2026-11-27 · pedido del usuario «elimine el diseño antiguo»]: Pronunciación → su fila de la tabla del detalle del tema */}
+          {item.kind === "pronunciation" ? <PronunciationItemsTable items={[item]} /> : <ResourcePreview kind={item.kind} content={item.content} language={item.language} level={item.level} />}
         </section>
 
+        {/* [2026-11-25 · pedido del usuario «en el borrador de las reglas gramaticales esto no debe ir»]: sin «Estado de publicación», «Trazabilidad» ni «Historial»
+            en la regla gramatical → solo la ficha; publicar/despublicar sigue en el icono de la cabecera (RowActions) */}
+        {!isGrammar && (
         <section className="surface space-y-3 p-5" aria-labelledby="review-title">
           <h2 id="review-title" className="title-overline text-muted-foreground">
             Estado de publicación
@@ -101,18 +127,15 @@ export default async function CurriculumItemPage(props: { params: Promise<{ id: 
               <b>Comentario del revisor:</b> {item.reviewNote}
             </p>
           )}
-          <ReviewStatusActions id={item.id} status={item.reviewStatus} version={item.version} canApprove={user?.role === Role.ADMIN} />
+          <ReviewStatusActions id={item.id} status={item.reviewStatus} version={item.version} canApprove={isAdmin} />
         </section>
+        )}
       </div>
 
-      <section aria-labelledby="edit-title" className="space-y-3">
-        <h2 id="edit-title" className="title-section">
-          Editar recurso
-        </h2>
-        {/* `key={item.version}` (React): reinicia el estado del formulario cuando llega una versión nueva */}
-        <CurriculumItemForm key={item.version} initial={item} canAdmin={user?.role === Role.ADMIN} ownSource={ownSource} initialSource={initialSource} />
-      </section>
+      {/* [2026-11-25 · «me tiene que direccionar al borrador para validar y publicar»]: el formulario ya no va aquí → icono «Editar» de la cabecera (/editar)
+          Esta página es el BORRADOR: vista del estudiante + estado de publicación + trazabilidad + historial */}
 
+      {!isGrammar && (<>
       {/* [Trazabilidad]: procedencia + traza de la IA (modelo, tokens, latencia, memoria, banderas) — nada se presenta como verificado sin revisión */}
       <section className="surface space-y-3 p-5" aria-labelledby="trace-title">
         <h2 id="trace-title" className="title-overline text-muted-foreground">
@@ -149,6 +172,7 @@ export default async function CurriculumItemPage(props: { params: Promise<{ id: 
           </ol>
         )}
       </details>
+      </>)}
     </div>
   );
 }

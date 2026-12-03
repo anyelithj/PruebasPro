@@ -46,6 +46,10 @@ const QUESTION_TYPE_LABEL: Record<QuestionType, string> = {
   multiple_choice: "Opción múltiple",
   true_false: "Verdadero / Falso",
   open_answer: "Respuesta abierta",
+  fill_blank: "Completar el espacio", // [2026-11-27]: tipos por destreza
+  listening: "Escucha y responde",
+  dictation: "Dictado",
+  speaking: "Decir la frase",
 };
 
 // [Desglose por tipo de pregunta]: precisión real agrupada por tipo dentro del examen | [Patrón]: Group-Aggregate

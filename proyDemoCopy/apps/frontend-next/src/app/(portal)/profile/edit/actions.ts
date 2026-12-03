@@ -1,7 +1,7 @@
 "use server"; // [Next.js]: directiva que convierte cada export en Server Action (se ejecuta solo en el servidor)
 import { revalidatePath } from "next/cache"; // [Next.js]: invalida la caché de una ruta tras una mutación
 import { z } from "zod"; // [Zod]: validación de esquemas en runtime con inferencia de tipos TS
-import { changeMyPassword, setTwoFactor, updateMyProfile } from "@/lib/profile-api"; // [Facade]: cliente del backend NestJS PATCH /profile/me
+import { changeMyPassword, saveMyAvatar, setTwoFactor, updateMyProfile, type AvatarConfigData } from "@/lib/profile-api"; // [Facade]: cliente del backend NestJS PATCH /profile/me
 import { fmt, type Dictionary } from "@aula/shared-i18n";
 import { optionalPhone } from "@/lib/validations"; // [2026-10-24]: regla de teléfono compartida (registro, perfil y Gestión) | [Principio]: DRY
 import { getServerDictionary } from "@/lib/i18n-server"; // [i18n]: mensajes en el idioma del usuario (cookie ui-lang)
@@ -135,5 +135,25 @@ export async function toggleTwoFactorAction(_prev: TwoFactorFormState, formData:
     return { status: "success", enabled: res.enabled, message: res.enabled ? t.profile.twoFactorEnabled : t.profile.twoFactorDisabled };
   } catch (err) {
     return { status: "error", message: err instanceof Error ? err.message : t.profile.saveError };
+  }
+}
+
+
+// [saveAvatarAction · 2026-11-25 · pedido del usuario «el avatar se guarda en la BD»]: valida (Zod) y guarda el avatar | [Seguridad]: validación en la frontera de confianza
+const HEX = z.string().regex(/^#[0-9a-fA-F]{6}$/);
+const avatarSchema = z.object({ skinColor: HEX, eyeColor: HEX, hairColor: HEX, clothesColor: HEX, accessory: z.enum(["none", "glasses", "headphones", "cap", "vr"]), showOnCredential: z.boolean().optional(),
+  profilePicture: z.enum(["initials", "avatar", "photo"]).optional(), // [2026-11-26]: foto del perfil = iniciales, avatar o foto
+  photo: z.string().max(400_000).regex(/^(data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+)?$/).optional(), // [2026-11-26]: data URL de imagen ('' = borrar) · misma regla que NestJS
+});
+export async function saveAvatarAction(config: AvatarConfigData & { photo?: string }): Promise<{ ok: boolean; message?: string }> {
+  const parsed = avatarSchema.safeParse(config); // `safeParse` (Zod): sin lanzar excepción
+  if (!parsed.success) return { ok: false };
+  try {
+    await saveMyAvatar(parsed.data);
+    revalidatePath("/profile/edit"); // El perfil vuelve a leer el avatar guardado
+    revalidatePath("/dashboard/estudiante");
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, message: err instanceof Error ? err.message : undefined }; // p. ej. 403 «accesorio bloqueado» de NestJS
   }
 }

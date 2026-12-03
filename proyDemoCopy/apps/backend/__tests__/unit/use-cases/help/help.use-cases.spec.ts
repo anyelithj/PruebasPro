@@ -114,15 +114,19 @@ describe('ReindexManualUseCase', () => {
     delete process.env.HELP_MANUAL_DIR;
   });
 
-  it('sin la carpeta del manual → 503 explicativo', async () => {
+  // [2026-11-22 · Fail-soft]: una carpeta ausente ya no lanza 503 (bloqueaba también la FAQ) → se omite el idioma y se informa en `missingLocales`
+  it('sin la carpeta del manual → omite los idiomas y lo informa (sin 503)', async () => {
     process.env.HELP_MANUAL_DIR = join(tmpdir(), 'no-existe-manual');
     const uc = new ReindexManualUseCase(
       repo() as never,
       repo() as never,
-      {} as never,
-      {} as never,
+      { reindexManual: () => Promise.resolve({ sections: 0 }) } as never,
+      { execute: () => Promise.resolve(0) } as never,
     );
-    await expect(uc.execute('t')).rejects.toThrow(/HELP_MANUAL_DIR/);
+    await expect(uc.execute('t')).resolves.toMatchObject({
+      articles: 0,
+      missingLocales: ['es', 'en'],
+    });
     delete process.env.HELP_MANUAL_DIR;
   });
 });

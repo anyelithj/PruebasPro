@@ -42,8 +42,9 @@
     "favorites": "My favorites",
     "exams": "Exams",
     "feedback": "AI Feedback",
-    "tutor": "AI tutor",
+    "tutor": "AI assistants",
     "writing": "Spelling checker",
+    "assessment": "Assessment",
     "studyPlan": "Study plan",
     "progress": "Progress",
     "profile": "My profile",
@@ -84,7 +85,7 @@
       "sepia": "Sepia",
       "hcontrast": "High Contrast",
       "deepfocus": "Deep Focus",
-      "vr": "Immersive VR"
+      "vr": "Immersive night"
     },
     "themesShort": {
       "light": "Light",
@@ -92,7 +93,7 @@
       "sepia": "Sepia",
       "hcontrast": "Contrast",
       "deepfocus": "Focus",
-      "vr": "VR"
+      "vr": "Immersive"
     },
     "languages": {
       "es": "Spanish",
@@ -109,6 +110,16 @@
     "RU": "Russian"
   },
   "topbar": {
+    "newCount": "{n} new",
+    "markRead": "Mark read",
+    "tabAll": "All",
+    "tabUnread": "Unread",
+    "open": "Open",
+    "dismiss": "Dismiss",
+    "dismissLabel": "Dismiss: {title}",
+    "history": "View full history",
+    "preferences": "Preferences",
+    "categories": {"announcements": "Notices", "exams": "Exams", "courses": "Courses", "content": "Resources", "community": "Community", "reports": "Reports", "account": "Account", "system": "System"},
     "search": "Search courses…",
     "searchLabel": "Search the platform",
     "notifications": "Notifications",
@@ -159,15 +170,15 @@
   "publicNav": {
     "features": "Features",
     "roles": "Roles",
-    "courses": "Courses",
+    "courses": "Languages",
     "how": "How it works",
     "contact": "Contact",
     "login": "Log in",
     "register": "Sign up",
     "home": "Home",
     "levels": "Levels",
-    "pricing": "Plans",
-    "faq": "FAQ"
+    "pricing": "Pricing",
+    "faq": "Questions"
   },
   "landing": {
     "pill": "7 languages · CEFR levels A1–C2",
@@ -193,11 +204,11 @@
     "card1Sub": "French · Grammar",
     "card2Title": "Correction ready",
     "card2Sub": "Review: present perfect",
-    "coursesEyebrow": "Language courses",
-    "coursesTitle": "Choose the language you want to learn",
-    "coursesLead": "Courses by CEFR level from A1 to C2 with grammar, vocabulary, reading, listening, writing and speaking.",
+    "coursesEyebrow": "International curriculum",
+    "coursesTitle": "Languages available",
+    "coursesLead": "Courses structured by native linguists and aligned with the phonological norms of each language community.",
     "coursesLevels": "Available levels",
-    "coursesCta": "View courses",
+    "coursesCta": "Explore courses",
     "coursesCount": {
       "one": "{n} published course",
       "other": "{n} published courses"
@@ -205,31 +216,31 @@
     "courses": {
       "EN": {
         "name": "English",
-        "text": "The language of business, science and travel: conversation, grammar and exam preparation."
+        "text": "Focus on Received Pronunciation (UK) and General American (US) with contrastive IPA transcription."
       },
       "FR": {
         "name": "French",
-        "text": "Pronunciation, conjugation and francophone culture, from your first sentences to debate."
+        "text": "Thorough command of nasal phonetics, stress rhythm, enchaînement and compulsory liaisons."
       },
       "DE": {
         "name": "German",
-        "text": "Cases, word order and practical vocabulary to study or work in German-speaking countries."
+        "text": "Structural grammar, declension cases (Nom/Akk/Dat/Gen) and professional technical vocabulary."
       },
       "ES": {
         "name": "Spanish",
-        "text": "Spanish as a foreign language, with the varieties of Spain and Latin America."
+        "text": "Scientific writing, legal speaking and institutional DELE / SIELE accreditation."
       },
       "PT": {
         "name": "Portuguese",
-        "text": "Brazilian and European Portuguese, focused on listening and conversation."
+        "text": "Modules covering both the Lisbon (European) and Brazilian standard varieties side by side."
       },
       "ZH": {
         "name": "Mandarin Chinese",
-        "text": "Pinyin, tones and frequent characters with guided practice from scratch."
+        "text": "Pinyin, tones and frequent characters with guided practice from zero towards HSK."
       },
       "RU": {
         "name": "Russian",
-        "text": "Cyrillic alphabet, cases and everyday conversation step by step."
+        "text": "Immersion in the Cyrillic alphabet, palatalisation and the verbal aspect system."
       }
     },
     "featuresEyebrow": "Features",
@@ -302,110 +313,189 @@
         "cta": "Enter as admin"
       }
     ],
-    "howEyebrow": "How it works",
-    "howTitle": "Learn a language in 3 steps",
+    "howEyebrow": "Learning sequence",
+    "howTitle": "How your learning works",
     "steps": [
       {
-        "title": "Sign up",
-        "text": "Create your account and choose the language you want to learn."
+        "title": "Choose language and level",
+        "text": "Adaptive placement of your language skills or direct self-selection from A1 to C2 according to your background."
       },
       {
-        "title": "Practice at your level",
-        "text": "Solve exercises at your CEFR level in the skill you want to strengthen."
+        "title": "Learn with courses and activities",
+        "text": "Explanatory contrastive grammar, guided readings with semantic rigour and multilingual vocabulary organised by real-life contexts."
       },
       {
-        "title": "Correct and review",
-        "text": "Understand each mistake and review it at the right time so you don't forget it."
+        "title": "Practise with local AI",
+        "text": "Socratic spoken conversation and live formant analysis with no latency. Feedback on articulation and native prosody."
+      },
+      {
+        "title": "Get officially certified",
+        "text": "Summative exams strictly aligned with the CEFR, with cryptographic sealing, academic traceability and a public QR verification code."
       }
     ],
-    "ctaTitle": "Start learning languages with {brand}",
-    "ctaText": "Seven languages, six CEFR levels and corrections you can understand.",
-    "ctaButton": "Create a free account →",
-    "footerAbout": "A platform to learn languages by CEFR levels, with AI used only when it adds value.",
-    "footerProduct": "Product",
+    "ctaTitle": "Ready to reach fluency with digital sovereignty?",
+    "ctaText": "Start your free learning diagnosis today. Practise scientific pronunciation, talk with Socratic tutors and move rigorously towards CEFR certification.",
+    "ctaButton": "Create a free account now",
+    "footerAbout": "Academic and language-accreditation platform aligned with the Common European Framework of Reference (CEFR). Institution-grade training focused on communicative and phonetic excellence.",
+    "footerProduct": "Platform",
     "footerAccount": "Account",
-    "footerContact": "Contact",
+    "footerContact": "Support & Institution",
     "footerRights": "Educational and portfolio project.",
-    "levelsEyebrow": "CEFR levels",
-    "levelsTitle": "From your first sentences to mastery",
-    "levelsLead": "The Common European Framework of Reference orders learning in six levels; every course states its own.",
+    "levelsEyebrow": "International Framework",
+    "levelsTitle": "Common European Framework (CEFR) levels",
+    "levelsLead": "Rigorous standardisation of communicative-competence descriptors (CEFR) adopted by academic institutions worldwide.",
     "levels": {
-      "A1": "Breakthrough: introduce yourself and everyday phrases.",
-      "A2": "Waystage: routines, shopping and simple conversations.",
-      "B1": "Threshold: travel, opinions and clear texts.",
-      "B2": "Vantage: debates, articles and fluency with natives.",
-      "C1": "Effective proficiency: complex texts and professional use.",
-      "C2": "Mastery: nuance, irony and near-native precision."
+      "A1": "Breakthrough: Understand and use very frequent everyday expressions and simple phrases aimed at meeting immediate needs.",
+      "A2": "Waystage: Communicate in simple, routine tasks requiring a simple and direct exchange of information about familiar activities.",
+      "B1": "Threshold: Handle most travel situations and describe past experiences, events, dreams, hopes and ambitions.",
+      "B2": "Vantage: Understand the main ideas of complex texts and interact with native speakers with enough fluency and spontaneity.",
+      "C1": "Effective Operational Proficiency: Express yourself fluently and spontaneously, using the language flexibly for social, academic and professional purposes.",
+      "C2": "Mastery: Easily understand virtually everything you hear or read and express nuances as precisely as an educated bilingual speaker."
     },
-    "aiEyebrow": "AI and privacy",
-    "aiTitle": "AI runs on the platform server, not in the cloud",
-    "aiLead": "We use open models with Ollama only when they add value; teacher-approved content comes first.",
+    "aiEyebrow": "Your privacy first",
+    "aiTitle": "Your data stays in the classroom",
+    "aiLead": "The assistant that corrects you and helps you practise works inside the platform itself. What you record, write and learn is yours alone: it is not shared with other companies or used for anything else.",
     "aiPoints": [
       {
-        "title": "Your texts stay with us",
-        "text": "Corrector, tutor and Guide Agent use local models: your writing is not sent to external services."
+        "title": "Everything stays here",
+        "text": "Your audio and texts never travel to outside services: they are reviewed inside the classroom."
       },
       {
-        "title": "Reviewed content first",
-        "text": "The tutor answers with the approved curriculum; AI only drafts and is always labelled as such."
+        "title": "Protected data",
+        "text": "We look after your information under data-protection laws. You can ask to see it or delete it at any time."
       },
       {
-        "title": "Verifiable certificates",
-        "text": "The PDF fingerprint is anchored on the Sepolia test network: anyone can check it was not altered."
+        "title": "Instant answers",
+        "text": "You get feedback on your pronunciation and writing in seconds, with no waiting."
       }
     ],
-    "pricingEyebrow": "Plans",
-    "pricingTitle": "Start free, pay only for the course you want",
-    "pricingLead": "No subscriptions: each paid course is bought once and it is yours.",
+    "pricingEyebrow": "Enrolment & Investment",
+    "pricingTitle": "Transparent plans for students and teachers",
+    "pricingLead": "No forced renewals or hidden costs. Choose the format that suits your academic path.",
     "plans": [
       {
         "id": "free",
-        "name": "Free",
-        "price": "US$0",
-        "text": "To start today.",
+        "tag": "Open start",
+        "name": "Community Plan",
+        "price": "$0",
+        "per": "/ month",
+        "note": "",
+        "text": "Ideal for students who want to explore basic phonetics and get familiar with the method.",
         "items": [
-          "Complete free courses",
-          "Exams and feedback",
-          "AI tutor and Guide Agent"
+          "Access to introductory A1 and A2 courses",
+          "10 minutes of AI tutor per day",
+          "Community forum participation"
         ],
-        "cta": "Create a free account"
+        "excluded": [
+          "IPA spectrographic acoustic analysis",
+          "Digitally signed certificates"
+        ],
+        "cta": "Start for free",
+        "href": "/register?plan=free"
       },
       {
-        "id": "course",
-        "name": "Course",
-        "price": "One-off payment",
-        "text": "To go deep into one language.",
+        "id": "pro",
+        "tag": "Full immersion",
+        "name": "Academic PRO Plan",
+        "price": "$49,000 COP",
+        "per": "/ month",
+        "note": "Or approx. $12 USD/month (monthly or yearly billing)",
+        "text": "Designed for professionals and university students who need certified fluency and phonetic precision.",
         "items": [
-          "Full course material",
-          "Verifiable certificate at 100 %",
-          "Forum for every lesson"
+          "All 7 languages and levels A1 to C2",
+          "Unlimited local AI tutor",
+          "Live IPA acoustic analysis of F1/F2 formants",
+          "Official CEFR exam simulator",
+          "Continuous Socratic writing corrector"
         ],
-        "cta": "Choose a course"
+        "excluded": [],
+        "cta": "Subscribe now",
+        "href": "/register?plan=pro"
+      },
+      {
+        "id": "school",
+        "tag": "Universities & Schools",
+        "name": "Faculty Plan",
+        "price": "$129,000 COP",
+        "per": "/ student / year",
+        "note": "",
+        "text": "A complete solution for language faculties, language centres and corporate departments.",
+        "items": [
+          "Progress dashboard and teacher rubrics",
+          "Local Ollama instance on your own servers (On-Prem)",
+          "eIDAS certificates with QR code",
+          "SSO, Moodle, Canvas and Blackboard integration",
+          "Priority 24/7 tier-2 support"
+        ],
+        "excluded": [],
+        "cta": "Contact sales",
+        "href": "/register?plan=school"
       }
     ],
-    "paymentNote": "Pay by card (Stripe) or with ETH on the Sepolia test network. This is a demo environment: no real money is charged.",
-    "faqEyebrow": "FAQ",
-    "faqTitle": "Your questions, answered",
+    "paymentNote": "Secure payments processed with Mercado Pago (Colombia) in Colombian pesos (COP) and international credit cards with 256-bit SSL encryption.",
+    "faqEyebrow": "Questions answered",
+    "faqTitle": "Frequently asked questions",
     "faqMore": "See all in the Help center →",
     "faqFallback": [
       {
-        "q": "Does the platform charge real money?",
-        "a": "Not in this environment: payments use Stripe test mode and Sepolia test ETH."
+        "q": "How does the platform validate CEFR competences?",
+        "a": "Every course, resource and exam is classified at a CEFR level (A1–C2). The placement exam sets your level and, once you complete 100% of a course, the AI-generated final exam validates the competence: the pass mark is 70% and you get 3 attempts."
       },
       {
-        "q": "When do I get my certificate?",
-        "a": "When you complete 100 % of the course you request it in \"My certificates\" and download the verifiable PDF."
+        "q": "Which AI models are used and why are they local?",
+        "a": "We use open models run with Ollama on the classroom server for the tutor, the corrector and feedback. Being local, your texts and recordings are not sent to external services or used to train commercial models."
       },
       {
-        "q": "What is the difference between the AI tutor and the Guide Agent?",
-        "a": "The tutor teaches the language; the Guide Agent explains how to use the platform and cites the manual."
+        "q": "Can I get a certificate with an official electronic signature?",
+        "a": "Yes: after completing the course and passing its final exam you download a PDF certificate with a verification QR code. Its fingerprint is recorded on the Sepolia test network so anyone can check it was not altered."
+      },
+      {
+        "q": "Which payment methods are accepted through Mercado Pago?",
+        "a": "Domestic and international credit and debit cards, PSE and the other methods Mercado Pago offers in Colombia, in Colombian pesos (COP). This demo environment uses test mode: no real money is charged."
+      },
+      {
+        "q": "Can I use the platform on phones or tablets?",
+        "a": "Yes. The interface is responsive: it works in the browser on phones, tablets and computers, with the same courses, exercises and audio."
       }
     ],
     "langTitle": "Learn {lang} by CEFR level",
     "langLead": "{lang} courses from A1 to C2 with explained corrections, practice exams and a verifiable certificate.",
     "langOthers": "Other languages",
     "verifyCertificate": "Verify a certificate",
-    "terms": "Terms and privacy"
+    "terms": "Terms and privacy",
+    "levelsLabel": "Level",
+    "levelsCan": "What you will be able to do:",
+    "levelsFocus": {
+      "A1": "Listening: Basic phonemes",
+      "A2": "Dialogue: Familiar settings",
+      "B1": "Discourse: Linear coherence",
+      "B2": "Debate: Free argumentation",
+      "C1": "Register: Implicit nuance",
+      "C2": "Level: Native precision"
+    },
+    "levelsCourses": {
+      "one": "{n} published course",
+      "other": "{n} published courses"
+    },
+    "pricingRecommended": "Faculty pick",
+    "pricingExcluded": "Not included: ",
+    "faqLead": "Learn about the methodological, privacy and technical aspects of Aula de Idiomas.",
+    "howLead": "A scientifically sound method combining computational linguistics, immediate acoustic feedback and official accreditation.",
+    "coursesTotal": "Total programmes: {count} complete tracks",
+    "coursesStudents": "Active students:",
+    "coursesStudentsCount": {
+      "one": "{n} student",
+      "other": "{n} students"
+    },
+    "ctaBadge": "Admissions open · Active academic term",
+    "ctaSecondary": "Contact an academic advisor",
+    "ctaTrust": [
+      "No card required",
+      "Cancel in 1 click",
+      "Servers in the EU"
+    ],
+    "footerBadge": "Sovereign local AI infrastructure (Ollama On-Premise)",
+    "footerSovereign": "Data sovereignty active · EU servers"
   },
   "auth": {
     "asideTitle": "Welcome back",
@@ -525,7 +615,9 @@
       "courses": "Courses",
       "content": "Resources",
       "activities": "Activities",
-      "certificates": "Certificates"
+      "certificates": "Certificates",
+      "support": "Support & Guide",
+      "announcements": "Notifications"
     },
     "row": {
       "view": "View",
@@ -651,16 +743,16 @@
       "apply": "Apply"
     },
     "actions": {
-      "certificate": "◈ Certificate",
-      "finalExam": "◈ Final exam",
-      "continue": "▶ Continue",
+      "certificate": "Certificate",
+      "finalExam": "Final exam",
+      "continue": "Continue",
       "enterFree": "Enroll for free",
       "enrolling": "Enrolling…",
-      "buy": "🛒 Buy",
-      "owned": "✓ You own this course",
+      "buy": "Buy",
+      "owned": "You own this course",
       "startLocked": "Buy or enroll to start the course.",
-      "inCart": "✓ In cart",
-      "start": "▶ Start course",
+      "inCart": "In cart",
+      "start": "Start course",
       "favorite": "Favorite",
       "like": "Like",
       "love": "Love",
@@ -779,6 +871,21 @@
     }
   },
   "profile": {
+    "accountTitle": "Account information",
+    "accountStatus": "Account status",
+    "accountActive": "Active",
+    "accountInactive": "Deactivated",
+    "memberSince": "Member since",
+    "seniority": "Seniority: {value}",
+    "years": "{n} year(s)",
+    "months": "{n} month(s)",
+    "summaryTitle": "My profile details",
+    "summaryIntro": "Summary of your account. Edit the details in the forms below.",
+    "activityTitle": "My academic activity",
+    "certificates": "Certificates issued",
+    "interfaceLanguage": "Interface language",
+    "exportData": "Export profile data",
+    "helpCenter": "Help centre",
     "title": "👤 My Profile",
     "intro": "Personal data, preferences and account security. Everything is saved to your account (the avatar, in this browser).",
     "viewProgress": "View progress",
@@ -840,7 +947,7 @@
       "glasses": "Reading glasses",
       "headphones": "Headphones",
       "cap": "Cap",
-      "vr": "VR headset"
+      "vr": "Futuristic visor"
     },
     "preferredLanguages": {
       "es": "Spanish",

@@ -22,6 +22,8 @@
 
 ---
 
+> **Notificaciones (RF-61 a RF-63 y RF-152 · revisión 2026-11-18):** FastAPI no participa. La campana, la bandeja, el tiempo real (SSE/Socket.IO), el correo y el «Enviar aviso» del administrador viven en NestJS (`modules/notifications`), Next.js (`PortalTopbar`) y Angular (`features/notifications`); este servicio solo atiende la IA.
+
 ## Estructura de Carpetas Completa
 
 > Árbol generado desde la matriz `matriz_trazabilidad_tecnica_AulaDeIdiomas (6).xlsx` (hoja «🤖 FastAPI Python», columna «Carpeta / Archivo (FBA)»): ambos documentos listan los mismos archivos con los mismos nombres. La etiqueta `[CREAR | LISTAR | VER DETALLE | EDITAR | ELIMINAR]` indica qué operación CRUD atiende cada archivo; en la matriz no se repiten las carpetas porque ya aparecen en la ruta de cada archivo.
@@ -178,6 +180,10 @@ apps/ai-service/                                    # MVC: View=schemas+/docs ·
 │   │   │   │   └── feedback_router.py              # [CREAR, VER DETALLE] POST /feedback/generate + /analyze + /study-plan
 │   │   │   └── __init__.py
 │   │   ├── grading/                                # Contexto: Calificación Automática
+│   │   │   ├── domain/speaking_rubric.py           # [2026-11-22 · Fase 3] fluency_score (regla) · partial_percent
+│   │   │   ├── application/use_cases/score_speaking.py # [2026-11-22] POST /grading/speaking-rubric (transcribe + fluidez + LLM)
+│   │   │   ├── domain/writing_rubric.py            # [2026-11-22] parse_rubric (0–5 solo con evidencia citada) · cap_task · percent
+│   │   │   ├── application/schemas/writing_rubric.py # [2026-11-22] WritingRubricRequest / WritingRubricResponse (Pydantic v2)
 │   │   │   ├── application/                        # Capa Aplicación — casos de uso (SRP)
 │   │   │   │   ├── schemas/                        # Esquemas Pydantic v2
 │   │   │   │   │   ├── batch_response.py           # [CREAR] [Sprint 11.2] Pydantic v2 de salida (response_model): 202 con job_id y resultados de la calificación en lote
@@ -189,6 +195,7 @@ apps/ai-service/                                    # MVC: View=schemas+/docs ·
 │   │   │   │   │   ├── batch_grade.py              # [CREAR] UC: calificar N respuestas en paralelo (asyncio.gather)
 │   │   │   │   │   ├── evaluate_attempt.py         # [CREAR] evaluar la respuesta de práctica y clasificar los errores
 │   │   │   │   │   ├── generate_rubric.py          # [CREAR] ⚠ archivo vacío (marcador): se elimina; las rúbricas las genera NestJS Curriculum
+│   │   │   │   │   ├── score_writing.py            # [CREAR] [2026-11-22] rúbrica MCER de una redacción con el LLM propio → POST /grading/writing-rubric
 │   │   │   │   │   └── grade_answer.py             # [CREAR] UC: elegir Strategy + calificar + retornar Score
 │   │   │   │   └── __init__.py
 │   │   │   ├── domain/                             # Capa Dominio — sin imports externos (DIP)
@@ -296,7 +303,7 @@ apps/ai-service/                                    # MVC: View=schemas+/docs ·
 │   │   │   │   └── __init__.py
 │   │   │   ├── presentation/                       # Capa Presentación — entrada HTTP
 │   │   │   │   ├── __init__.py
-│   │   │   │   └── level_classifier_router.py      # [CREAR, LISTAR] Endpoints FastAPI (APIRouter)
+│   │   │   │   └── level_classifier_router.py      # [CREAR, LISTAR] Endpoints FastAPI (APIRouter) · [2026-11-25] `quick=true` → solo indicadores (sin LLM) para el selector MCER automático
 │   │   │   └── __init__.py
 │   │   ├── own_llm/                                # LLM propio: corrector pedagógico de redacciones (RF-144)
 │   │   │   ├── application/
@@ -458,6 +465,7 @@ apps/ai-service/                                    # MVC: View=schemas+/docs ·
 │   │   │   │   ├── test_guide_agent.py             # [CREAR] Agente Guía: FAQ sin LLM → manual con citas y rol → «no lo sé»
 │   │   │   │   ├── test_get_conversation.py        # [VER DETALLE] Redis mockeado retorna historial correcto
 │   │   │   │   ├── test_language_usage.py          # «el presente simple» → explicación en español sin decir nunca cuándo pasar al inglés
+│   │   │   │   ├── test_tutor_greeting.py          # [2026-11-24] un saludo («hello») se responde sin LLM → sin temas ni «Mejor así» inventados
 │   │   │   │   ├── test_rag.py                     # «hola» traía vocabulario al azar y el tutor hablaba de «los ejemplos que te di»
 │   │   │   │   ├── test_rag_retrieval.py           # Tarea 9 · RF-57: sincronización por recurso (sin huérfanos), filtros, búsqueda híbrida, fragmentación, estados y casos f…
 │   │   │   │   ├── test_tutor_pronunciation.py     # Tarea 9 · Pronunciación: el tutor consulta el diccionario fonético directamente (no el RAG) y entrega la IPA exacta al m…
@@ -490,6 +498,7 @@ apps/ai-service/                                    # MVC: View=schemas+/docs ·
 │   │   │   │   ├── __init__.py
 │   │   │   │   ├── test_correct_writing.py         # [CREAR] cadena de respaldo, contrato JSON, ubicación de errores y umbrales de run_eval
 │   │   │   │   ├── test_correction_diff.py         # Tests 2026-10-27: corrector estilo GrammarMama — hallazgos por diff (difflib), merge con los del LLM y «Detectar idioma»
+│   │   │   │   ├── test_translated_quotes.py       # [2026-11-25] corrector: explicación con las palabras del alumno traducidas («'ocurrir' debe ser 'ocurrir'») → se reemplaza
 │   │   │   │   ├── test_corrector_annex_a.py       # Corrector pedagógico único (Anexo A): Caso A, validación Pydantic, reintento → modelo base → reglas, veredicto y puntuac…
 │   │   │   │   ├── test_corrector_references.py    # Tarea 6/9 · Anexo A regla 11: el corrector con y sin «referencias» sigue devolviendo JSON válido del Anexo A y deja traz…
 │   │   │   │   └── test_rules.py                   # Pruebas de las reglas deterministas del corrector (paso 2 · deterministic-first · 7 idiomas)

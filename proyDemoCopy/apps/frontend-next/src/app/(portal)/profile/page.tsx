@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { getMyHistory, getMySessionsHistory } from "@/lib/quiz-api";
+import { getMyProgress, type MyProgress } from "@/lib/profile-api"; // [2026-11-26 · diseño 36]: indicadores de la BD
 import { ProgressClient } from "./ProgressClient";
 import { AnalyticsFilters } from "@/components/portal/AnalyticsFilters";
 import { parsePeriod, monthsToSince } from "@/lib/period";
@@ -33,12 +34,15 @@ async function ProgressData({ months }: { months?: number }) {
   let history: ScoreEntry[] = [];
   let sessions: MyHistoryItem[] = [];
   let error: string | null = null;
+  let progress: MyProgress | null = null;
   try {
     // [Paralelo]: historial propio (filtrado por periodo en backend) + sesiones. El leaderboard se excluye: info de otros estudiantes, exclusiva del docente | [Patrón]: Promise.all | [Principio]: Least Privilege
-    const [h, ss] = await Promise.all([
+    const [h, ss, pr] = await Promise.all([
       getMyHistory(50, months),
       getMySessionsHistory(50).catch(() => []),
+      getMyProgress().catch(() => null), // [2026-11-26]: fail-soft → sin indicadores nuevos, el resto de la página sigue
     ]);
+    progress = pr;
     history = h;
     // [Filtro de periodo en cliente]: las sesiones traen startedAt; recortamos a la ventana | [Patrón]: Time Window
     const since = monthsToSince(months);
@@ -53,6 +57,7 @@ async function ProgressData({ months }: { months?: number }) {
     <ProgressClient
       history={history}
       sessions={sessions}
+      progress={progress}
       error={error}
     />
   );
@@ -66,10 +71,12 @@ export default async function ProfilePage(props: {
   return (
     <div className="w-full space-y-5 py-4">
       <header className="flex flex-wrap items-end justify-between gap-3">
+        {/* [Cabecera · diseño 36]: antetítulo + título + descripción; a la derecha los filtros de periodo (sin cambios) */}
         <div>
-          <h1 className="title-page">Progreso</h1>
+          <p className="title-overline text-primary">Métricas y desempeño · Seguimiento académico MCER</p>
+          <h1 className="title-page">Mi progreso y rendimiento académico</h1>
           <p className="text-muted-foreground mt-1">
-            Historial de quizzes, precisión promedio y temas a reforzar.
+            Evolución de tus exámenes, precisión por destreza y por nivel MCER (A1 a C2), historial y temas a reforzar.
           </p>
         </div>
         <AnalyticsFilters />

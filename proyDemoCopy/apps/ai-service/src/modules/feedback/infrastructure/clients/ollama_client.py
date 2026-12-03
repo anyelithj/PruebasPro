@@ -12,11 +12,25 @@ import re
 import httpx
 
 from src.shared.config.settings import get_settings
+from src.shared.domain.fallback import LLM_UNAVAILABLE_TEXT, FallbackReason
 from src.shared.exceptions.custom_errors import ModelInferenceError
 
 logger = logging.getLogger("ai-service.ollama")
 # [2026-11-05]: mensajes de llama.cpp/Ollama cuando el modelo no cabe en RAM → se prueba el siguiente modelo más pequeño
 _OOM = re.compile(r"bad_alloc|out[ -]of[ -]memory|failed to allocate|requires more system memory|not enough memory|cannot allocate", re.I)
+
+
+class _OutOfMemory(httpx.HTTPError):
+    """Ningún modelo de la cadena cabe en RAM."""
+
+
+def failure_reason(exc: BaseException) -> FallbackReason:
+    """[Paso 4]: fallo HTTP de Ollama → motivo de respaldo (tiempo_agotado | sin_ram | error_ollama). Función pura."""
+    if isinstance(exc, httpx.TimeoutException):  # Antes que HTTPError: TimeoutException hereda de él
+        return FallbackReason.TIEMPO_AGOTADO
+    if isinstance(exc, _OutOfMemory) or (isinstance(exc, httpx.HTTPStatusError) and _OOM.search(exc.response.text)):
+        return FallbackReason.SIN_RAM
+    return FallbackReason.ERROR_OLLAMA
 
 
 class OllamaClient:
@@ -27,7 +41,7 @@ class OllamaClient:
         self._url = s.ollama_url.rstrip("/")
         self._model = s.ollama_model
         self._keep_alive = s.ollama_keep_alive
-        self._fallbacks = [m.strip() for m in s.ollama_fallback_models.split(",") if m.strip() and m.strip() != s.ollama_model]
+        self._fallbacks = list(s.ollama_fallback_list)  # Escalera por RAM solo sin modelo explícito (con modelo explícito la recorre run_chain)
         # [Timeout corto para evitar bloqueo en UI]: si LLM tarda > 30s, fallback
         self._timeout = httpx.Timeout(timeout)
 
@@ -68,10 +82,10 @@ class OllamaClient:
                     res.raise_for_status()
                     data = res.json()
                     return str(data.get("response", "")).strip()
-                raise httpx.HTTPError("sin modelo disponible")
+                raise _OutOfMemory("sin modelo disponible")
         except (httpx.HTTPError, httpx.TimeoutException) as exc:
             if strict:  # [Sprint 5.6]: el llamador decide el respaldo (siguiente modelo de la cadena)
-                raise ModelInferenceError(f"Ollama ({payload['model']}) no respondió: {exc}") from exc
+                raise ModelInferenceError(f"Ollama ({payload['model']}) no respondió: {exc}", reason=failure_reason(exc).value) from exc
             # [Fallback graceful]: no romper feedback si Ollama caido
             logger.warning("Ollama unavailable, returning fallback: %s", exc)
             return self._canned_fallback(prompt)
@@ -98,7 +112,4 @@ class OllamaClient:
     @staticmethod
     def _canned_fallback(prompt: str) -> str:
         """Mensaje genérico cuando Ollama no está disponible."""
-        return (
-            "Revisa el concepto clave de la pregunta. "
-            "Intenta descomponer el problema en pasos más pequeños y compara tu respuesta con la información que ya conoces sobre el tema."
-        )
+        return LLM_UNAVAILABLE_TEXT

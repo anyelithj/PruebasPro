@@ -32,6 +32,7 @@ export class OllamaCurriculumLlm implements CurriculumLlm {
     prompt: string,
     maxTokens: number,
     temperature = 0.3,
+    timeoutMs = CURRICULUM_LLM_TIMEOUT_MS, // [2026-11-26]: el caso de uso puede acortarlo para no pasar la hora límite de la petición
   ): Promise<LlmResult> {
     const res = await this.ollama.generate({
       model: this.model,
@@ -44,7 +45,7 @@ export class OllamaCurriculumLlm implements CurriculumLlm {
       }, // Temperatura baja: contenido consistente
       // [Fix 2026-11-13]: plazo por inferencia → Ollama CANCELA la generación (libera CPU) y responde 504 explicado; el formulario lo cuenta como ronda seca y sigue
       // Antes: 600 s por defecto → la petición moría a los 5 min en Next (504 opaco) y Ollama seguía generando en segundo plano, frenando el siguiente lote
-      timeoutMs: CURRICULUM_LLM_TIMEOUT_MS,
+      timeoutMs: Math.min(timeoutMs, CURRICULUM_LLM_TIMEOUT_MS),
     });
     let data: unknown; // `unknown` (TS): obliga a validar con Zod en la capa de aplicación
     try {

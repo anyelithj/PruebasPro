@@ -14,7 +14,11 @@ const loadDocx = () => import('docx');
 type Docx = Awaited<ReturnType<typeof loadDocx>>;
 
 // [table]: encabezado en negrita sobre morado + filas | [Principio]: DRY (las tres tablas)
-function table(d: Docx, headers: string[], rows: (string | number)[][]): InstanceType<Docx['Table']> {
+function table(
+  d: Docx,
+  headers: string[],
+  rows: (string | number)[][],
+): InstanceType<Docx['Table']> {
   const { Paragraph, Table, TableCell, TableRow, TextRun, WidthType } = d;
   const cell = (text: string | number, head = false) =>
     new TableCell({
@@ -22,7 +26,11 @@ function table(d: Docx, headers: string[], rows: (string | number)[][]): Instanc
       children: [
         new Paragraph({
           children: [
-            new TextRun({ text: String(text), bold: head, color: head ? 'FFFFFF' : undefined }),
+            new TextRun({
+              text: String(text),
+              bold: head,
+              color: head ? 'FFFFFF' : undefined,
+            }),
           ],
         }),
       ],
@@ -30,7 +38,10 @@ function table(d: Docx, headers: string[], rows: (string | number)[][]): Instanc
   return new Table({
     width: { size: 100, type: WidthType.PERCENTAGE },
     rows: [
-      new TableRow({ tableHeader: true, children: headers.map((h) => cell(h, true)) }),
+      new TableRow({
+        tableHeader: true,
+        children: headers.map((h) => cell(h, true)),
+      }),
       ...rows.map((r) => new TableRow({ children: r.map((c) => cell(c)) })),
     ],
   });
@@ -45,33 +56,75 @@ export class ReportDocxRenderer implements ReportRenderer {
 
   async render(data: ReportData): Promise<Buffer> {
     const d = await loadDocx();
-    const { AlignmentType, Document, HeadingLevel, Packer, Paragraph, TextRun } = d;
-    const h = (text: string) => new Paragraph({ text, heading: HeadingLevel.HEADING_2, spacing: { before: 300, after: 120 } });
+    const {
+      AlignmentType,
+      Document,
+      HeadingLevel,
+      Packer,
+      Paragraph,
+      TextRun,
+    } = d;
+    const h = (text: string) =>
+      new Paragraph({
+        text,
+        heading: HeadingLevel.HEADING_2,
+        spacing: { before: 300, after: 120 },
+      });
     const doc = new Document({
       creator: 'AulaDeIdiomas',
       title: 'Reporte del sistema',
       sections: [
         {
           children: [
-            new Paragraph({ text: 'Reporte del sistema · Aula de Idiomas', heading: HeadingLevel.TITLE, alignment: AlignmentType.CENTER }),
+            new Paragraph({
+              text: 'Reporte del sistema · Aula de Idiomas',
+              heading: HeadingLevel.TITLE,
+              alignment: AlignmentType.CENTER,
+            }),
             new Paragraph({
               alignment: AlignmentType.CENTER,
-              children: [new TextRun({ text: `${periodLabel(data.periodMonths)} · Generado ${data.generatedAt.toISOString()}`, italics: true })],
+              children: [
+                new TextRun({
+                  text: `${periodLabel(data.periodMonths)} · Generado ${data.generatedAt.toISOString()}`,
+                  italics: true,
+                }),
+              ],
             }),
             h('Usuarios por rol'),
-            table(d,
+            table(
+              d,
               ['Rol', 'Usuarios'],
-              [...Object.entries(data.users.byRole).map(([r, n]) => [ROLE_LABEL[r] ?? r, n]), ['Total', data.users.total]],
+              [
+                ...Object.entries(data.users.byRole).map(([r, n]) => [
+                  ROLE_LABEL[r] ?? r,
+                  n,
+                ]),
+                ['Total', data.users.total],
+              ],
             ),
             h('Ranking de estudiantes'),
-            table(d,
+            table(
+              d,
               ['#', 'Estudiante', 'Puntos', 'Exámenes', 'Acierto %'],
-              data.leaderboard.map((e, i) => [i + 1, e.displayName, e.totalPoints, e.quizzesCompleted, Math.round(e.avgAccuracy * 100)]),
+              data.leaderboard.map((e, i) => [
+                i + 1,
+                e.displayName,
+                e.totalPoints,
+                e.quizzesCompleted,
+                Math.round(e.avgAccuracy * 100),
+              ]),
             ),
             h('Exámenes'),
-            table(d,
+            table(
+              d,
               ['Título', 'Categoría', 'Dificultad', 'Idioma', 'Publicado'],
-              data.quizzes.map((q) => [q.title, q.category, q.difficulty, q.language, q.isPublished ? 'Sí' : 'No']),
+              data.quizzes.map((q) => [
+                q.title,
+                q.category,
+                q.difficulty,
+                q.language,
+                q.isPublished ? 'Sí' : 'No',
+              ]),
             ),
           ],
         },

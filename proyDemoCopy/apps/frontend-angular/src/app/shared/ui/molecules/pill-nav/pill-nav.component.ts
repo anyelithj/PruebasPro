@@ -10,6 +10,7 @@ export interface PillItem {
   label: string;
   link: string; // Ruta del remoto Angular (/dialogos, /dialogos/biblioteca…)
   icon?: IconName; // Nombre del icono lucide de <aula-icon> (tipado: solo iconos existentes)
+  shell?: boolean; // [2026-11-25]: ruta del shell Next.js (p. ej. /actividades «Todos») → <a href> con navegación completa, no routerLink
 }
 
 @Component({
@@ -20,6 +21,15 @@ export interface PillItem {
   template: `
     <nav [attr.aria-label]="label()" class="flex flex-wrap gap-1.5">
       @for (it of items(); track it.link) {
+        @if (it.shell) {
+          <!-- [2026-11-25]: página del shell Next.js (mismo origen) → enlace normal; nunca está activa dentro de Angular -->
+          <a class="chip" [href]="it.link">
+            @if (it.icon) {
+              <aula-icon [name]="it.icon" />
+            }
+            {{ it.label }}
+          </a>
+        } @else {
         <!-- routerLinkActive (Angular Router): marca la pill de la URL actual · exact → «/dialogos» no queda activa en «/dialogos/biblioteca» -->
         <a
           class="chip"
@@ -33,6 +43,7 @@ export interface PillItem {
           }
           {{ it.label }}
         </a>
+        }
       }
     </nav>
   `,
@@ -58,6 +69,7 @@ export class ActivitySectionsComponent {
   protected readonly items = computed<PillItem[]>(() => {
     const s = this.i18n.t().common.activitySections;
     return [
+      { label: s.all, link: '/actividades', icon: 'sparkles', shell: true }, // [2026-11-25 · pedido del usuario]: pill «Todos» → catálogo de todas las actividades (Next.js)
       { label: s.practice, link: '/practica', icon: 'puzzle' },
       { label: s.games, link: '/juegos', icon: 'gamepad-2' },
       { label: s.music, link: '/musica', icon: 'music' },

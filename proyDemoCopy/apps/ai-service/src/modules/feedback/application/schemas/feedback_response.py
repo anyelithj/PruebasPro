@@ -6,6 +6,7 @@
 from pydantic import BaseModel, ConfigDict, Field
 
 from src.modules.feedback.domain.value_objects.feedback_type import FeedbackType
+from src.shared.domain.fallback import FallbackReason
 
 
 class FeedbackResponse(BaseModel):
@@ -18,6 +19,7 @@ class FeedbackResponse(BaseModel):
     message: str = Field(..., min_length=1)
     suggestion: str | None = None
     references: list[str] = Field(default_factory=list)
+    motivo_respaldo: FallbackReason | None = None  # [Paso 4b]: por qué no respondió el principal; null si no hubo respaldo
 
 
 class WeakTopic(BaseModel):

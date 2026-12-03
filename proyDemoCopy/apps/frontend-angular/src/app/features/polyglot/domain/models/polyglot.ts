@@ -20,12 +20,26 @@ export const TopicSchema = z.object({
 });
 export type Topic = z.infer<typeof TopicSchema>;
 
+// [shownEmoji · 2026-11-27 · pedido del usuario «no se renderizan los emojis, salen caracteres mal (:job:)»]: solo un emoji Unicode real se muestra;
+//   un «:shortcode:», texto o un trozo suelto de emoji (sustituto UTF-16 cortado) → '' y la vista pone su marcador
+//   `\p{Extended_Pictographic}` (RegExp Unicode, ES2018) · `encodeURIComponent` (JS) lanza URIError ante un sustituto suelto | Función pura
+export const shownEmoji = (s: string): string => {
+  const t = s.trim();
+  if (!t || !/\p{Extended_Pictographic}/u.test(t) || /[A-Za-z:]/.test(t)) return '';
+  try {
+    encodeURIComponent(t); // Emoji cortado a la mitad → URIError
+    return t;
+  } catch {
+    return '';
+  }
+};
+
 export const ConceptSchema = z.object({
   id: z.string(),
   topicId: z.string(),
   position: z.number().int(),
   kind: z.enum(['word', 'phrase']),
-  emoji: z.string().default(''),
+  emoji: z.string().default('').transform(shownEmoji), // [2026-11-27]: `.transform` (Zod): lo que no es emoji real no llega a la vista
   imageUrl: z.string().nullable().default(null),
   imageLicense: z.string().nullable().default(null),
   gloss: z.string().default(''),

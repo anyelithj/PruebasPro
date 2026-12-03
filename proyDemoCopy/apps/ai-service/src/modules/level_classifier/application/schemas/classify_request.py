@@ -16,6 +16,8 @@ class ClassifyRequest(BaseModel):
     language: LanguageCode
     text: str | None = Field(None, max_length=20000)
     turns: list[str] = Field(default_factory=list, max_length=200)  # Diálogo: un elemento por turno (sin el nombre del hablante)
+    # [quick · 2026-11-25]: solo indicadores deterministas (ms), sin la rúbrica del LLM (~90 s en CPU) → el selector «Nivel MCER» del Corrector y del Tutor se ajusta mientras se escribe
+    quick: bool = False
 
     @model_validator(mode="after")
     def _some_text(self) -> "ClassifyRequest":

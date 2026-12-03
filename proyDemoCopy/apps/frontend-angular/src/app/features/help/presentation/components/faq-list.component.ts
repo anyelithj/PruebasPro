@@ -1,14 +1,15 @@
-import { ChangeDetectionStrategy, Component, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import type { Dict } from '@core/i18n/i18n.service';
 import { BadgeComponent } from '@shared/ui/atoms/badge/badge.component';
-import { ButtonComponent } from '@shared/ui/atoms/button/button.component';
 import type { Faq } from '../../domain/models/help';
+import { IconComponent } from '@shared/ui/atoms/icon/icon.component';
+import { runGuidedTour, stepsFromAnswer } from '@shared/utils/guided-tour'; // [2026-11-25]: «Muéstrame cómo» (driver.js)
 // [FaqListComponent · Presentacional]: acordeón accesible de preguntas frecuentes | [Patrón]: Presentational Component (input()/output()) | [Principio]: SRP + Native first (<details>/<summary>: teclado, foco y estado abierto sin JS) | [Paradigma]: Declarativo
-// [A11y]: <summary> es botón nativo con estado expandido anunciado · categoría y rol en texto · acciones ADMIN con el nombre de la pregunta
+// [A11y]: <summary> es botón nativo con estado expandido anunciado · categoría y rol en texto
 
 @Component({
   selector: 'aula-faq-list',
-  imports: [BadgeComponent, ButtonComponent],
+  imports: [BadgeComponent, IconComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @let tx = t();
@@ -22,6 +23,8 @@ import type { Faq } from '../../domain/models/help';
             </summary>
             <div class="mt-3 space-y-3 text-sm">
               <p class="whitespace-pre-line">{{ f.answer }}</p>
+              <!-- [2026-11-25 · pedido del usuario]: la respuesta (BD) paso a paso sobre la plataforma con driver.js -->
+              <button type="button" class="btn btn-primary btn-sm" (click)="showMe(f.answer)"><aula-icon name="compass" [size]="14" /> {{ tx.tour.showMe }}</button>
               <div class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                 <aula-badge tone="brand">{{ f.category }}</aula-badge>
                 <aula-badge>{{ tx.roles[f.role] }}</aula-badge>
@@ -30,12 +33,7 @@ import type { Faq } from '../../domain/models/help';
                   <a class="text-primary hover:underline" [href]="'/ayuda/manual/' + f.manualSlug">{{ tx.readManual }}</a>
                 }
               </div>
-              @if (admin()) {
-                <div class="flex gap-2">
-                  <button aulaButton variant="outline" size="sm" type="button" [attr.aria-label]="tx.edit + ': ' + f.question" (click)="edit.emit(f)">{{ tx.edit }}</button>
-                  <button aulaButton variant="ghost" size="sm" type="button" class="text-tone-danger" [attr.aria-label]="tx.archive + ': ' + f.question" (click)="archive.emit(f)">{{ tx.archive }}</button>
-                </div>
-              }
+              <!-- [2026-11-22]: sin iconos Editar/Archivar → la gestión de FAQ vive solo en Gestión → Soporte y Guía (SSOT de la UI de administración) -->
             </div>
           </details>
         </li>
@@ -48,9 +46,12 @@ import type { Faq } from '../../domain/models/help';
 export class FaqListComponent {
   readonly faqs = input.required<Faq[]>();
   readonly t = input.required<Dict['help']>();
-  readonly admin = input(false);
   readonly openId = input<string | undefined>(); // /ayuda/faq/:id abre esa pregunta
   readonly reviewedLabel = input.required<(iso: string) => string>(); // La página formatea la fecha en el idioma activo
-  readonly edit = output<Faq>();
-  readonly archive = output<Faq>();
+
+  // [showMe]: respuesta → pasos con los enlaces reales del menú resaltados → recorrido driver.js
+  protected showMe(answer: string): void {
+    const x = this.t().tour;
+    void runGuidedTour(stepsFromAnswer(answer, x), x);
+  }
 }

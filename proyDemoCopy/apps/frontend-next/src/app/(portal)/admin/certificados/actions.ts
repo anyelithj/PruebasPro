@@ -1,5 +1,6 @@
 "use server"; // [Server Actions · 2026-11-06]: Gestión → Certificados (el token nunca llega al cliente)
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { approveClosure, setFinalGrade, issueCertificateManually, resetExamAttempts, saveCertificateTemplate, reissueCertificate, requestCertificateRevocation, revokeCertificate, updateCertificateNotes } from "@/lib/quiz-api";
 
 // ───── [Gestión de certificados · 2026-11-09 · RF-32]: formularios (useActionState) — ADMIN emite, reemite, anota y revoca · DOCENTE solicita revocar ─────
@@ -24,7 +25,15 @@ export async function manualIssueAction(_: CertFormResult, fd: FormData): Promis
   if (!/^\S+@\S+\.\S+$/.test(email)) return { ok: false, message: "Escribe el correo del alumno." };
   if (!UUID.test(courseId)) return { ok: false, message: "Elige el curso." };
   if (reason.length < 5) return { ok: false, message: "Explica el motivo de la emisión manual (mín. 5 caracteres)." };
-  return runForm(() => issueCertificateManually(email, courseId, reason), "Certificado emitido. Se anclará en Sepolia en segundo plano.");
+  // [2026-11-24]: al crear → se abre el certificado para revisarlo (sin mensajes técnicos de anclaje) | `redirect` (Next.js) fuera del try: lanza NEXT_REDIRECT
+  let id: string;
+  try {
+    id = (await issueCertificateManually(email, courseId, reason)).id;
+    revalidatePath("/admin/certificados");
+  } catch (err) {
+    return { ok: false, message: err instanceof Error ? err.message : String(err) };
+  }
+  redirect(`/admin/certificados/${encodeURIComponent(id)}`);
 }
 
 export async function reissueAction(_: CertFormResult, fd: FormData): Promise<CertFormResult> {

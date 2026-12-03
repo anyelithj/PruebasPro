@@ -1,4 +1,5 @@
 "use client"; // [Next.js]: Client Component → lee archivos locales (File API) y muestra el progreso
+import { Tip } from "@/components/ui/tooltip"; // [2026-11-27]: tooltip de los botones de solo icono
 import { useId, useState } from "react";
 import { FileText, Link2 } from "lucide-react"; // [lucide-react]: iconos SVG uniformes
 import { extract } from "@/components/curriculum/ImportPanel"; // [DRY]: MISMOS extractores que Recursos (SheetJS, mammoth, pdf.js, Tesseract)
@@ -64,7 +65,7 @@ export function SourceImport({ language, disabled = false, hint, onExtracted }: 
     const media = isMedia(file);
     const maxMb = media ? MAX_MEDIA_MB : MAX_DOC_MB;
     if (file.size > maxMb * 1024 * 1024) return setMessage({ ok: false, text: `El archivo supera ${maxMb} MB.` });
-    setBusy(media ? "Transcribiendo el audio/video… puede tardar" : file.type.startsWith("image/") ? "Leyendo la imagen (OCR)…" : "Leyendo el archivo…");
+    setBusy(media ? "Transcribiendo el audio/video…" : file.type.startsWith("image/") ? "Leyendo la imagen (OCR)…" : "Leyendo el archivo…");
     try {
       if (media || SERVER_EXT.has(extOf(file.name))) {
         const { text, title } = await serverExtract(file, lang);
@@ -90,7 +91,7 @@ export function SourceImport({ language, disabled = false, hint, onExtracted }: 
       const data = (await res.json().catch(() => ({}))) as { message?: string; kind?: "page" | "file"; rows?: Row[]; text?: string; title?: string; name?: string; type?: string; base64?: string };
       if (res.status === 415) {
         // [Plan B]: audio/video u otro formato → extractor del servidor (descarga anti-SSRF + Whisper)
-        setBusy("Transcribiendo el enlace… puede tardar");
+        setBusy("Transcribiendo el enlace…");
         const { text, title } = await serverExtract(url, lang);
         return deliver({ rows: [], text }, { label: url, title, url });
       }
@@ -112,25 +113,6 @@ export function SourceImport({ language, disabled = false, hint, onExtracted }: 
   const off = disabled || busy !== null;
   return (
     <div className="space-y-2">
-      {/* [Archivo]: <label> del input oculto (sr-only) → foco visible con has-[:focus-visible] */}
-      <label htmlFor={inputId} className={`btn btn-outline w-fit cursor-pointer has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring ${off ? "pointer-events-none opacity-50" : ""}`}>
-        {busy ?? (
-          <>
-            <FileText aria-hidden className="size-4" /> Importar archivo
-          </>
-        )}
-        <input
-          id={inputId}
-          type="file"
-          accept={ACCEPT}
-          className="sr-only"
-          disabled={off}
-          onChange={(e) => {
-            void onFile(e.target.files?.[0]);
-            e.target.value = ""; // Permite volver a elegir el mismo archivo
-          }}
-        />
-      </label>
       {/* [2026-11-09]: el formato esperado va plegado → la caja «Importar» ya no es un muro de texto (como en Gestión → Recursos) */}
       <details className="type-meta text-muted-foreground">
         <summary className="cursor-pointer w-fit hover:text-foreground">¿Qué formato acepta?</summary>
@@ -158,9 +140,34 @@ export function SourceImport({ language, disabled = false, hint, onExtracted }: 
           disabled={off}
           className="control min-w-0 flex-1"
         />
-        <button type="button" onClick={() => void onLink()} disabled={off || !link.trim()} className="btn btn-outline">
-          <Link2 aria-hidden className="size-4" /> Importar enlace
-        </button>
+        <Tip label="Importar enlace">
+          <button type="button" onClick={() => void onLink()} disabled={off || !link.trim()} aria-label="Importar enlace" className="btn btn-outline size-10 px-0!">
+            <Link2 aria-hidden className="size-4" />
+          </button>
+        </Tip>
+        {/* [2026-11-27 · pedido del usuario «importar archivo al lado de importar enlace, en una sola fila»]: mismo icono, ahora en la fila del enlace */}
+        {/* [Archivo]: <label> del input oculto (sr-only) → foco visible con has-[:focus-visible] */}
+        {/* [2026-11-27 · pedido del usuario]: «Importar archivo» solo con icono (como Editar/Publicar de las filas) + tooltip `Tip` (Radix) y nombre accesible sr-only */}
+        <Tip label="Importar archivo">
+        <label htmlFor={inputId} className={`btn btn-outline size-10 px-0! cursor-pointer has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring ${off ? "pointer-events-none opacity-50" : ""}`}>
+          {busy ? <span role="status" aria-live="polite" className="size-4 animate-spin rounded-full border-2 border-current border-t-transparent"><span className="sr-only">{busy}</span></span> : (
+            <>
+              <FileText aria-hidden className="size-4" /> <span className="sr-only">Importar archivo</span>
+            </>
+          )}
+          <input
+            id={inputId}
+            type="file"
+            accept={ACCEPT}
+            className="sr-only"
+            disabled={off}
+            onChange={(e) => {
+              void onFile(e.target.files?.[0]);
+              e.target.value = ""; // Permite volver a elegir el mismo archivo
+            }}
+          />
+        </label>
+        </Tip>
       </div>
       {/* `aria-live`: el resultado se anuncia al terminar */}
       <p aria-live="polite" className={`text-xs ${message ? (message.ok ? "text-tone-brand" : "text-tone-danger") : "sr-only"}`}>

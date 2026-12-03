@@ -7,6 +7,8 @@ import { QuizModule } from '../quiz/quiz.module';
 import { ScoreModule } from '../score/score.module';
 import { UsersModule } from '../users/users.module';
 import { ReportDataQuery } from './application/queries/report-data.query';
+import { DashboardOverviewQuery } from './application/queries/dashboard-overview.query'; // [2026-11-19]: panel de Reportes (diseño docs/02)
+import { DashboardOverviewController } from './presentation/dashboard-overview.controller';
 import {
   DeleteReportExportUseCase,
   DownloadReportExportUseCase,
@@ -35,9 +37,10 @@ import { ReportExportsController } from './presentation/report-exports.controlle
     QuizModule, // QUIZ_REPOSITORY
     NotificationsModule, // PublishNotificationUseCase
   ],
-  controllers: [ReportExportsController],
+  controllers: [ReportExportsController, DashboardOverviewController],
   providers: [
     ReportDataQuery,
+    DashboardOverviewQuery,
     RequestReportExportUseCase,
     ListMyExportsUseCase,
     DownloadReportExportUseCase,

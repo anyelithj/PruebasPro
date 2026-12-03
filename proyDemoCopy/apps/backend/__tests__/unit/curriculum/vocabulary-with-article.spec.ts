@@ -19,6 +19,12 @@ describe('withArticle', () => {
     expect(run(Language.DE, { lemma: 'Tisch', article: 'le' }).lemma).toBe('Tisch');
     expect(run(Language.RU, { lemma: 'стол', article: '' }).lemma).toBe('стол');
   });
+
+  // [2026-11-24]: la IA ponía «um»/«el» en portugués → el formulario fallaba con «Artículo no válido (usa: o, a, os, as)»
+  it('descarta un artículo de otro idioma y lo deduce del lemma o del género', () => {
+    expect(run(Language.PT, { lemma: 'a casa', article: 'el' })).toMatchObject({ lemma: 'a casa', article: 'a' });
+    expect(run(Language.PT, { lemma: 'livro', article: 'um', gender: 'masculino' }).article).not.toBe('um');
+  });
 });
 
 // [2026-11-06 · Regla obligatoria]: sin artículo pero con género → artículo deducido · término suelto (juegos/políglota) con artículo

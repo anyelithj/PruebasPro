@@ -27,5 +27,13 @@ class GameEngine(Protocol):
     def play(self, ctx: GameContext, user_input: str, history: list[Message]) -> EngineMove: ...
 
 
+def dialogue(history: list[Message], n: int = 8) -> str:
+    """[2026-11-27 · Role-play/debate repetían preguntas]: últimos turnos como guion «Learner:/You:» → el LLM ve lo ya dicho.
+
+    [Patrón]: Formatter | [Principio]: DRY (lo usan historia, debate y role-play) | [Paradigma]: Funcional (pura).
+    """
+    return "\n".join(f"{'Learner' if m.role == 'user' else 'You'}: {m.content}" for m in history[-n:])
+
+
 # [DRY]: normalización compartida con Grading (src/shared/domain/text_norm.py); se reexporta para los motores
-__all__ = ["EngineMove", "GameEngine", "norm", "says", "words"]
+__all__ = ["EngineMove", "GameEngine", "dialogue", "norm", "says", "words"]

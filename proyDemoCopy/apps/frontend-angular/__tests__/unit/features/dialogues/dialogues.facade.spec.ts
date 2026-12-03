@@ -52,11 +52,14 @@ describe('DialoguesFacade', () => {
 describe('DialogueAgentFacade', () => {
   beforeEach(() => speech.speak.mockClear());
 
-  it('al empezar el avatar dice la apertura', async () => {
+  // [2026-11-29 · pedido del usuario]: el saludo ya NO suena solo al abrir el tema → suena al pulsar «Escuchar a Aula» (say)
+  it('al empezar el avatar NO habla solo; say() dice la apertura', async () => {
     const { agent } = setup();
     expect(await agent.start('tp1', 'en', 'A2')).toBe(true);
+    expect(speech.speak).not.toHaveBeenCalled();
+    expect(agent.state()).toBe('idle');
+    agent.say(agent.turns().length - 1);
     expect(speech.speak).toHaveBeenCalledWith('What is your favourite food?', 'en', 0.9, expect.any(Object));
-    expect(agent.state()).toBe('idle'); // `end` del habla falsa → vuelve a reposo
   });
 
   it('SSE: turno del usuario con corrección, respuesta del avatar y vocabulario usado', async () => {

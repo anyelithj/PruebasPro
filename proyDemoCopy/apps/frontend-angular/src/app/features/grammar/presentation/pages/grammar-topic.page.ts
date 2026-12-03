@@ -41,6 +41,7 @@ import { TranslationToggleComponent } from '../components/translation-toggle.com
               [topic]="t"
               [languageName]="i18n.languageName(t.language ?? '')"
               [sectionLabels]="tx.sections"
+              [labels]="tx.sheet"
               [showTranslation]="g.showTranslation()"
               [listenLabel]="tx.listen"
             />

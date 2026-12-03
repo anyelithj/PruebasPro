@@ -106,9 +106,10 @@ export const publishSteps = (
   from: ReviewStatus,
   publish: boolean,
   provenance?: Provenance, // `?` (TS): opcional → los llamadores antiguos conservan su comportamiento
+  attested = false, // [2026-11-23]: el ADMIN que publica firma la revisión (paso REVIEWED auditado con su id) → el gate RNF-37 no bloquea
 ): ReadonlyArray<ReviewStatus> | null =>
   publish
-    ? mustBeReviewed(from, provenance)
+    ? !attested && mustBeReviewed(from, provenance)
       ? null
       : PUBLISH_PATH[from]
     : from === ReviewStatus.APPROVED

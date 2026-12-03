@@ -4,11 +4,13 @@ import { I18nService } from '@core/i18n/i18n.service';
 import { BadgeComponent } from '@shared/ui/atoms/badge/badge.component';
 import { ButtonComponent } from '@shared/ui/atoms/button/button.component';
 import { SpinnerComponent } from '@shared/ui/atoms/spinner/spinner.component';
+import { IconComponent } from '@shared/ui/atoms/icon/icon.component';
+import { UserAvatarComponent } from '@shared/ui/atoms/user-avatar/user-avatar.component'; // [2026-11-25]: avatar opcional del titular
 import { FormFieldComponent } from '@shared/ui/molecules/form-field/form-field.component';
 import { LevelTintDirective } from '@shared/ui/atoms/level-tint/level-tint.directive';
 import { CardPageTemplate } from '@shared/ui/templates/card-page.template';
 import { RouterLink } from '@angular/router';
-import { sameHash, sha256Hex, type PdfCheck } from '../../domain/models/certificates';
+import { sameHash, sha256Hex, type PdfCheck, type PublicCertificate } from '../../domain/models/certificates';
 import { BackLinkComponent } from '@shared/ui/atoms/back-link/back-link.component'; // [2026-10-24]: «Volver a certificados» uniforme
 import { SessionService } from '@core/auth/session.service';
 import { CertificatesFacade } from '../../application/certificates.facade';
@@ -25,6 +27,8 @@ import { CertificatesFacade } from '../../application/certificates.facade';
     BadgeComponent,
     ButtonComponent,
     SpinnerComponent,
+    IconComponent,
+    UserAvatarComponent,
     LevelTintDirective,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -36,6 +40,8 @@ import { CertificatesFacade } from '../../application/certificates.facade';
         <a pageBack aulaBackLink routerLink="/certificados">{{ t.backToCertificates }}</a>
       }
       <!-- (submit) nativo: Enter también envía; preventDefault evita recargar la página -->
+      <!-- [2026-11-25 · pedido del usuario «el botón Verificar no está alineado con el input»]: la pista va DEBAJO de la fila (antes dentro del campo y el botón
+           se alineaba con la pista, más abajo) → \`sm:items-end\` alinea el botón con el input | el botón ya no muestra spinner («sin snippet»): el estado sale abajo -->
       <form
         class="flex flex-col gap-3 sm:flex-row sm:items-end"
         (submit)="$event.preventDefault(); check()"
@@ -44,7 +50,6 @@ import { CertificatesFacade } from '../../application/certificates.facade';
           class="flex-1"
           fieldId="cert-lookup"
           [label]="t.lookup"
-          [hint]="t.lookupHint"
         >
           <input
             id="cert-lookup"
@@ -56,10 +61,11 @@ import { CertificatesFacade } from '../../application/certificates.facade';
             (input)="query.set($any($event.target).value)"
           />
         </aula-form-field>
-        <button aulaButton type="submit" [loading]="facade.verification.loading()">
+        <button aulaButton type="submit" class="h-10" [disabled]="facade.verification.loading()">
           {{ t.verify }}
         </button>
       </form>
+      <p id="cert-lookup-hint" class="mt-1 type-meta text-muted-foreground">{{ t.lookupHint }}</p>
 
       <div class="mt-6" aria-live="polite">
         @switch (facade.verification.status()) {
@@ -71,7 +77,8 @@ import { CertificatesFacade } from '../../application/certificates.facade';
           }
           @case ('success') {
             @let r = facade.verification.data()!;
-            <!-- [Diploma]: panel oscuro fijo (igual en los 6 temas) con escuadras, sello y acentos del color del nivel MCER -->
+            <!-- [Diploma · 2026-11-25 · pedido del usuario «¿por qué aquí es negro y en Gestión blanco?»]: fondo CLARO (bg-card) como el PDF y la previsualización de Gestión;
+                 escuadras, sello y acentos siguen con el color del nivel MCER (--lvl) | sin colores fijos → los temas lo recalculan -->
             <section
               role="status"
               aria-labelledby="cert-result"
@@ -79,7 +86,7 @@ import { CertificatesFacade } from '../../application/certificates.facade';
               class="grid gap-4 md:grid-cols-[minmax(0,1fr)_16rem]"
             >
               <article
-                class="relative overflow-hidden rounded-2xl border border-white/10 bg-[#0D1117] px-6 py-8 text-center text-white shadow-lg"
+                class="relative overflow-hidden rounded-2xl border border-border bg-card px-6 py-8 text-center text-foreground shadow-sm"
               >
                 @for (c of corners; track c) {
                   <span
@@ -96,24 +103,28 @@ import { CertificatesFacade } from '../../application/certificates.facade';
                 <p class="type-meta font-extrabold tracking-[0.2em] text-(--lvl) uppercase">
                   Aula de Idiomas · {{ r.cefrLevel ? t.level + ' ' + r.cefrLevel : t.general }}
                 </p>
-                <p class="mt-3 type-meta text-white/60">{{ t.certifies }}</p>
+                <p class="mt-3 type-meta text-muted-foreground">{{ t.certifies }}</p>
+                <!-- [2026-11-25]: avatar del titular SOLO si lo permitió (showOnCredential) · nunca en el PDF oficial -->
+                @if (r.avatarConfig) {
+                  <aula-user-avatar class="mx-auto mt-2 size-16 overflow-hidden rounded-full bg-muted" size="h-20 w-12" [config]="r.avatarConfig" />
+                }
                 <p class="mt-1 text-2xl font-extrabold">{{ r.recipientName }}</p>
-                <p class="mt-1 type-meta text-white/60">{{ t.completed }}</p>
+                <p class="mt-1 type-meta text-muted-foreground">{{ t.completed }}</p>
                 <h2 id="cert-result" class="title-section mt-1 text-(--lvl)">
                   {{ r.courseTitle }}
                 </h2>
-                <hr class="my-5 border-white/10" />
+                <hr class="my-5 border-border" />
                 <div class="flex items-center justify-center gap-6">
                   <div>
                     <p class="eeg-mono font-bold">{{ r.code }}</p>
-                    <p class="type-meta text-white/50">{{ t.code }}</p>
+                    <p class="type-meta text-muted-foreground">{{ t.code }}</p>
                   </div>
-                  <span class="h-9 w-px bg-white/20" aria-hidden="true"></span>
+                  <span class="h-9 w-px bg-border" aria-hidden="true"></span>
                   <div>
                     <p class="eeg-mono font-bold">
                       <time [attr.datetime]="r.issuedAt">{{ date(r.issuedAt) }}</time>
                     </p>
-                    <p class="type-meta text-white/50">{{ t.date }}</p>
+                    <p class="type-meta text-muted-foreground">{{ t.date }}</p>
                   </div>
                 </div>
                 <!-- [QR]: marco en el color del nivel (como el diploma de NeuroLearning) · SVG de NestJS con la librería qrcode -->
@@ -130,13 +141,13 @@ import { CertificatesFacade } from '../../application/certificates.facade';
                 </div>
                 <div class="mt-5 flex items-center justify-center gap-2">
                   <span
-                    class="eeg-mono max-w-[16rem] truncate text-[10px] text-white/45"
+                    class="eeg-mono max-w-[16rem] truncate text-[10px] text-muted-foreground"
                     [title]="r.pdfSha256"
                     >SHA-256 {{ r.pdfSha256 }}</span
                   >
                   <button
                     type="button"
-                    class="rounded bg-white/10 px-2 py-0.5 text-[10px] text-white/70 hover:bg-white/20"
+                    class="rounded bg-muted px-2 py-0.5 text-[10px] text-muted-foreground hover:bg-muted/70"
                     (click)="copy(r.pdfSha256)"
                   >
                     {{ copied() ? t.copied : t.copy }}
@@ -146,6 +157,21 @@ import { CertificatesFacade } from '../../application/certificates.facade';
 
               <!-- [Veredicto + cadena]: tarjeta clara con el resultado en texto -->
               <aside class="space-y-3 rounded-2xl border border-border bg-muted/30 p-4 text-sm">
+                <!-- [Acciones · 2026-11-25 · diseño 34.1 = detalle de Gestión]: descargar (solo el dueño, con sesión) · blockchain · LinkedIn · compartir -->
+                <div class="grid gap-2">
+                  @if (ownId(r.code); as id) {
+                    <a aulaButton size="sm" class="w-full" [href]="'/api/certificates/' + id + '/pdf'" download><aula-icon name="download" /> {{ t.downloadPdf }}</a>
+                  }
+                  @if (r.anchor; as a) {
+                    <a aulaButton variant="outline" size="sm" class="w-full" [href]="explorer(a.txHash)" target="_blank" rel="noopener noreferrer"><aula-icon name="shield-check" /> {{ t.verifyChain }}</a>
+                  } @else {
+                    <button aulaButton variant="outline" size="sm" class="w-full" type="button" [disabled]="true" [title]="t.notAnchored"><aula-icon name="shield-check" /> {{ t.verifyChain }}</button>
+                  }
+                  @if (r.status !== 'revoked') {
+                    <a aulaButton variant="ghost" size="sm" class="w-full bg-muted/60" [href]="linkedIn(r)" target="_blank" rel="noopener noreferrer"><aula-icon name="external-link" /> {{ t.addLinkedIn }}</a>
+                    <button aulaButton variant="ghost" size="sm" class="w-full bg-muted/60" type="button" (click)="share(r)"><aula-icon name="link" /> {{ shared() ? t.linkCopied : t.shareCredential }}</button>
+                  }
+                </div>
                 <aula-badge [tone]="r.valid ? 'info' : 'danger'" [icon]="r.valid ? 'check' : 'x'">{{
                   r.valid ? t.valid : t.invalid
                 }}</aula-badge>
@@ -209,6 +235,56 @@ import { CertificatesFacade } from '../../application/certificates.facade';
                 </section>
               </aside>
             </section>
+
+            <!-- [Paneles · 2026-11-25 · pedido del usuario]: Integridad · Permisos del PDF · Trazabilidad (mismos datos y textos que el detalle de Gestión) | <dl>/<ol> semánticos, estado con icono + texto -->
+            <div class="mt-4 grid gap-4 md:grid-cols-3">
+              <section class="surface space-y-3 p-4 text-sm" aria-labelledby="integrity-h">
+                <h2 id="integrity-h" class="title-section flex items-center gap-2"><aula-icon name="key-round" class="text-primary" /> {{ t.integrityTitle }}</h2>
+                <p class="rounded-xl p-3 font-semibold" [class]="r.status === 'revoked' ? 'bg-tone-danger-soft text-tone-danger' : 'bg-tone-success-soft text-tone-success'">{{ r.status === 'revoked' ? t.integrityRevoked : t.integrityOk }}</p>
+                <dl class="space-y-2">
+                  <div class="flex flex-wrap justify-between gap-2"><dt class="title-overline text-muted-foreground">{{ t.signState }}</dt>
+                    <dd class="font-semibold" [class]="r.status === 'revoked' ? 'text-tone-danger' : r.anchor ? 'text-tone-success' : 'text-tone-warning'">{{ r.status === 'revoked' ? '✗ ' + t.signRevoked : r.anchor ? '✓ ' + t.signValid : '◷ ' + t.signQueued }}</dd></div>
+                  <div class="flex flex-wrap justify-between gap-2"><dt class="title-overline text-muted-foreground">{{ t.algorithm }}</dt><dd class="eeg-mono">SHA-256</dd></div>
+                  <div class="flex flex-wrap justify-between gap-2"><dt class="title-overline text-muted-foreground">{{ t.stamp }}</dt><dd>{{ dateTime(r.issuedAt) }}</dd></div>
+                  @if (r.sizeBytes) {
+                    <div class="flex flex-wrap justify-between gap-2"><dt class="title-overline text-muted-foreground">{{ t.formatSize }}</dt><dd>PDF · {{ kb(r.sizeBytes) }}</dd></div>
+                  }
+                  <!-- [2026-11-26 · «Horas lectivas acreditadas»]: intensidad del curso o de los cursos del nivel (BD) -->
+                  @if (r.hours) {
+                    <div class="flex flex-wrap justify-between gap-2"><dt class="title-overline text-muted-foreground">{{ t.hours }}</dt><dd class="font-semibold">{{ i18n.fmt(t.hoursValue, { n: r.hours }) }}</dd></div>
+                  }
+                  <div class="space-y-1 rounded-xl border border-border bg-muted/40 p-3"><dt class="title-overline text-muted-foreground">{{ t.credentialHash }}</dt><dd class="eeg-mono break-all text-[11px]">{{ r.pdfSha256 }}</dd></div>
+                </dl>
+              </section>
+              <section class="surface space-y-3 p-4 text-sm" aria-labelledby="perms-h">
+                <h2 id="perms-h" class="title-section flex items-center gap-2"><aula-icon name="lock" class="text-primary" /> {{ t.permsTitle }}</h2>
+                <ul class="space-y-2">
+                  @for (p of permissions(r); track p.label) {
+                    <li class="flex items-center gap-2">
+                      <aula-icon [name]="p.ok ? 'check' : 'x'" [class]="p.ok ? 'text-tone-success' : 'text-tone-danger'" />
+                      <span class="flex-1">{{ p.label }}</span>
+                      <span class="text-[11px] font-bold uppercase" [class]="p.ok ? 'text-tone-success' : 'text-tone-danger'">{{ p.ok ? t.permAllowed : t.permBlocked }}</span>
+                    </li>
+                  }
+                </ul>
+                <p class="rounded-xl bg-muted/50 p-3 text-xs text-muted-foreground">{{ r.pdfProtected ? t.permsApplied : t.permsNone }}</p>
+              </section>
+              <section class="surface space-y-3 p-4 text-sm" aria-labelledby="trace-h">
+                <h2 id="trace-h" class="title-section flex items-center gap-2"><aula-icon name="link" class="text-primary" /> {{ t.traceTitle }}</h2>
+                <ol class="space-y-4">
+                  @for (s of trace(r); track s.title) {
+                    <li class="flex gap-3">
+                      <aula-icon [name]="s.done ? 'circle-check' : 'clock'" [size]="20" class="mt-0.5" [class]="s.done ? 'text-tone-success' : 'text-tone-warning'" />
+                      <div class="min-w-0">
+                        <p class="font-semibold">{{ s.title }}</p>
+                        <p class="text-[11px] font-bold uppercase tracking-wider" [class]="s.done ? 'text-tone-success' : 'text-tone-warning'">{{ s.done ? t.traceDone : t.tracePending }}</p>
+                        <p class="type-meta break-words text-muted-foreground">{{ s.detail }}</p>
+                      </div>
+                    </li>
+                  }
+                </ol>
+              </section>
+            </div>
           }
         }
       </div>
@@ -232,7 +308,71 @@ export default class CertificateVerifyPage {
     'bottom-3 right-3 border-b-2 border-r-2',
   ];
 
+  protected readonly shared = signal(false);
+
+  // [ownId · 2026-11-25]: id del certificado si es del alumno con sesión (su lista «Mis certificados») → «Descargar PDF firmado» (el PDF solo lo baja su dueño)
+  protected ownId(code: string): string | null {
+    return this.facade.mine.data()?.items.find((c) => c.code === code)?.id ?? null;
+  }
+
+  // [permissions]: filas de «Permisos del PDF» (sin permisos grabados → todo permitido, tal como es el archivo) | Función pura sobre la respuesta
+  protected permissions(r: PublicCertificate): { label: string; ok: boolean }[] {
+    const t = this.i18n.t().certificates;
+    const p = r.pdfPermissions ?? {};
+    const on = (v: boolean) => (r.pdfProtected ? v : true);
+    return [
+      { label: t.permPrint, ok: on(p.printing === 'highResolution') },
+      { label: t.permCopy, ok: on(!!p.copying && !!p.contentAccessibility) },
+      { label: t.permModify, ok: on(!!p.modifying) },
+    ];
+  }
+
+  // [trace]: pasos del expediente (emitido · hash · sellado en Sepolia)
+  protected trace(r: PublicCertificate): { title: string; done: boolean; detail: string }[] {
+    const t = this.i18n.t().certificates;
+    return [
+      { title: t.traceIssued, done: true, detail: this.dateTime(r.issuedAt) },
+      { title: t.traceHash, done: true, detail: `${r.pdfSha256.slice(0, 10)}…${r.pdfSha256.slice(-8)}` },
+      { title: t.traceChain, done: !!r.anchor, detail: r.anchor ? `${t.traceChainDone} ${r.anchor.txHash.slice(0, 14)}…` : t.traceChainPending },
+    ];
+  }
+
+  // [linkedIn]: «Añadir a tu perfil» (URL pública profile/add de LinkedIn, sin API ni token) | `URLSearchParams` (Web API) codifica cada valor
+  protected linkedIn(r: PublicCertificate): string {
+    const d = new Date(r.issuedAt);
+    return `https://www.linkedin.com/profile/add?${new URLSearchParams({
+      startTask: 'CERTIFICATION_NAME', name: r.courseTitle, organizationName: 'Aula de Idiomas',
+      issueYear: String(d.getFullYear()), issueMonth: String(d.getMonth() + 1), certId: r.code, certUrl: this.publicUrl(r.code),
+    })}`;
+  }
+
+  // [share]: `navigator.share` (Web Share API) si existe; si no, copia el enlace público | [Patrón]: Progressive Enhancement
+  protected share(r: PublicCertificate): void {
+    const url = this.publicUrl(r.code);
+    if (navigator.share) {
+      void navigator.share({ title: `${r.courseTitle} · ${r.recipientName}`, url }).catch(() => undefined);
+      return;
+    }
+    void navigator.clipboard?.writeText(url).then(() => {
+      this.shared.set(true);
+      setTimeout(() => this.shared.set(false), 1800);
+    }, () => undefined);
+  }
+
+  private publicUrl(code: string): string {
+    return `${location.origin}/certificados/verificar/${encodeURIComponent(code)}`;
+  }
+
+  protected kb(n: number): string {
+    return `${new Intl.NumberFormat(this.i18n.intl(), { maximumFractionDigits: 1 }).format(n / 1024)} KB`;
+  }
+
+  protected dateTime(iso: string): string {
+    return new Date(iso).toLocaleString(this.i18n.intl());
+  }
+
   constructor() {
+    if (this.session.isAuthenticated()) void this.facade.load(); // [2026-11-25]: con sesión → sus certificados (para «Descargar PDF firmado»)
     // `effect` (Angular): al llegar por el QR se verifica sin pulsar el botón
     effect(() => {
       const c = this.code();

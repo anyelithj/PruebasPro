@@ -8,17 +8,17 @@ import type { ErrorFinding, ErrorType, TextSegment } from '../../domain/models/o
 // [Fix 2026-10-28 · «Original (errores resaltados)»]: cada error lleva fondo suave SIEMPRE (resaltado, como GrammarMama) además del subrayado por tipo
 // + «Mayúsculas» (capitalization) con subrayado continuo azul (distinto del doble de puntuación → no solo color)
 export const ERROR_TONE = {
-  spelling: { mark: 'bg-tone-danger-soft decoration-tone-danger decoration-wavy', active: 'ring-2 ring-tone-danger', dot: 'bg-tone-danger' },
-  capitalization: { mark: 'bg-tone-info-soft decoration-tone-info decoration-solid', active: 'ring-2 ring-tone-info', dot: 'bg-tone-info' },
-  grammar: { mark: 'bg-tone-warning-soft decoration-tone-warning decoration-wavy', active: 'ring-2 ring-tone-warning', dot: 'bg-tone-warning' },
-  punctuation: { mark: 'bg-tone-info-soft decoration-tone-info decoration-double', active: 'ring-2 ring-tone-info', dot: 'bg-tone-info' },
-  vocabulary: { mark: 'bg-tone-brand-soft decoration-tone-brand decoration-dashed', active: 'ring-2 ring-tone-brand', dot: 'bg-tone-brand' },
-  word_order: { mark: 'bg-tone-brand-soft decoration-tone-brand decoration-dashed', active: 'ring-2 ring-tone-brand', dot: 'bg-tone-brand' },
-  article: { mark: 'bg-tone-warning-soft decoration-tone-warning decoration-dashed', active: 'ring-2 ring-tone-warning', dot: 'bg-tone-warning' },
-  style: { mark: 'bg-muted decoration-muted-foreground decoration-dotted', active: 'ring-2 ring-muted-foreground', dot: 'bg-muted-foreground' },
+  spelling: { mark: 'bg-tone-danger-soft decoration-tone-danger decoration-wavy', active: 'ring-2 ring-tone-danger', dot: 'bg-tone-danger', bar: 'border-l-tone-danger' },
+  capitalization: { mark: 'bg-tone-info-soft decoration-tone-info decoration-solid', active: 'ring-2 ring-tone-info', dot: 'bg-tone-info', bar: 'border-l-tone-info' },
+  grammar: { mark: 'bg-tone-warning-soft decoration-tone-warning decoration-wavy', active: 'ring-2 ring-tone-warning', dot: 'bg-tone-warning', bar: 'border-l-tone-warning' },
+  punctuation: { mark: 'bg-tone-info-soft decoration-tone-info decoration-double', active: 'ring-2 ring-tone-info', dot: 'bg-tone-info', bar: 'border-l-tone-info' },
+  vocabulary: { mark: 'bg-tone-brand-soft decoration-tone-brand decoration-dashed', active: 'ring-2 ring-tone-brand', dot: 'bg-tone-brand', bar: 'border-l-tone-brand' },
+  word_order: { mark: 'bg-tone-brand-soft decoration-tone-brand decoration-dashed', active: 'ring-2 ring-tone-brand', dot: 'bg-tone-brand', bar: 'border-l-tone-brand' },
+  article: { mark: 'bg-tone-warning-soft decoration-tone-warning decoration-dashed', active: 'ring-2 ring-tone-warning', dot: 'bg-tone-warning', bar: 'border-l-tone-warning' },
+  style: { mark: 'bg-muted decoration-muted-foreground decoration-dotted', active: 'ring-2 ring-muted-foreground', dot: 'bg-muted-foreground', bar: 'border-l-muted-foreground' },
   // [2026-11-13 · Anexo A]: posible error de dictado → subrayado punteado neutro (no es una falta del estudiante)
-  transcription: { mark: 'bg-muted decoration-tone-info decoration-dotted', active: 'ring-2 ring-tone-info', dot: 'bg-tone-info' },
-} as const satisfies Record<ErrorType, { mark: string; active: string; dot: string }>;
+  transcription: { mark: 'bg-muted decoration-tone-info decoration-dotted', active: 'ring-2 ring-tone-info', dot: 'bg-tone-info', bar: 'border-l-tone-info' },
+} as const satisfies Record<ErrorType, { mark: string; active: string; dot: string; bar: string }>;
 
 @Component({
   selector: 'aula-marked-text',

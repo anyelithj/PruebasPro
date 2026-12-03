@@ -47,7 +47,7 @@ import { authorsLabel, BOOK_GENRES, coverFallback, sourceHost, type Book } from 
         @if (!r.books.length) {
           <p role="status" class="rounded-xl border border-dashed border-border p-4 text-center text-muted-foreground">{{ tx.empty }}</p>
         }
-        <ul class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <ul class="grid auto-rows-fr gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           @for (b of r.books; track b.id) {
             <li>
               <article class="surface flex h-full flex-col gap-2 p-4">

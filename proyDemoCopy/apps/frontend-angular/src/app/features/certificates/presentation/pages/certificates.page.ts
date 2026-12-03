@@ -1,4 +1,5 @@
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { cardPager, PaginationComponent } from '@shared/ui/molecules/pagination/pagination.component'; // [2026-11-25]: paginador común
 import { explorerTxUrl } from '@core/web3/chains';
 import { I18nService } from '@core/i18n/i18n.service';
 import { BadgeComponent } from '@shared/ui/atoms/badge/badge.component';
@@ -8,6 +9,7 @@ import { LevelTintDirective } from '@shared/ui/atoms/level-tint/level-tint.direc
 import { SpinnerComponent } from '@shared/ui/atoms/spinner/spinner.component';
 import { CardPageTemplate } from '@shared/ui/templates/card-page.template';
 import { FilterPanelComponent } from '@shared/ui/molecules/filter-panel/filter-panel.component';
+import { StatCardComponent } from '@shared/ui/molecules/stat-card/stat-card.component'; // [2026-11-25]: KPI igual al Dashboard/Gestión
 import { CertificatesFacade } from '../../application/certificates.facade';
 import type { Certificate } from '../../domain/models/certificates';
 // [CertificatesPage · Presentación]: /certificados — cifras, filtro por nivel MCER, cursos listos para certificar («Solicitar») y tarjetas-diploma teñidas con el color de su nivel (código, anclaje en Sepolia y PDF) | [Patrón]: Container + Máquina de estados + Lookup Table (color por nivel vía [aulaLevel]) | [Principio]: SRP + DIP (fachada) + DRY (LevelTint, Badge y explorerTxUrl compartidos) | [Paradigma]: Declarativo + Reactivo
@@ -15,7 +17,7 @@ import type { Certificate } from '../../domain/models/certificates';
 
 @Component({
   selector: 'aula-certificates-page',
-  imports: [
+  imports: [PaginationComponent, 
     CardPageTemplate,
     FilterPanelComponent,
     BadgeComponent,
@@ -23,6 +25,7 @@ import type { Certificate } from '../../domain/models/certificates';
     IconComponent,
     LevelTintDirective,
     SpinnerComponent,
+    StatCardComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
@@ -53,14 +56,15 @@ import type { Certificate } from '../../domain/models/certificates';
         @default {
           @let data = facade.mine.data();
           <!-- [Cifras]: total, anclados en Sepolia y listos para solicitar -->
-          <dl class="mb-5 grid grid-cols-3 gap-2 text-center">
+          <!-- [2026-11-25 · pedido del usuario]: MISMO diseño de KPI que el Dashboard y Gestión (aula-stat-card = <StatCard> de Next.js) con icono y tono -->
+          <!-- [2026-11-26]: 5 cifras en UNA fila desde xl (2 → 3 → 5 columnas) -->
+          <section class="mb-5 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5" [attr.aria-label]="t.total">
             @for (s of stats(); track s.label) {
-              <div class="rounded-xl border border-border bg-card px-2 py-2 shadow-sm"> <!-- [2026-11-16]: fondo blanco (bg-card) como el resto de tarjetas -->
-                <dt class="text-[11px] text-muted-foreground">{{ s.label }}</dt>
-                <dd class="text-xl font-extrabold">{{ s.value }}</dd>
-              </div>
+              <aula-stat-card [label]="s.label" [value]="s.value" [icon]="s.icon" [tone]="s.tone">
+                <p class="text-xs font-medium text-muted-foreground">{{ s.foot }}</p>
+              </aula-stat-card>
             }
-          </dl>
+          </section>
 
           <!-- [Listos]: cursos al 100 % sin certificado → un botón por curso -->
           @if (data?.eligible?.length) {
@@ -140,7 +144,7 @@ import type { Certificate } from '../../domain/models/certificates';
 
             @if (visible().length) {
               <ul class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                @for (c of visible(); track c.id) {
+                @for (c of cards.rows(); track c.id) {
                   <li
                     [aulaLevel]="c.cefrLevel"
                     class="group flex flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-sm transition motion-safe:hover:-translate-y-1 hover:shadow-lg hover:border-(--lvl)"
@@ -235,6 +239,8 @@ import type { Certificate } from '../../domain/models/certificates';
                   </li>
                 }
               </ul>
+              <!-- [2026-11-25 · pedido del usuario]: MISMA paginación de las tablas de Gestión («Mostrar [12 ▾] de N … · Anterior · Siguiente») -->
+              <aula-pagination [page]="cards.page()" (pageChange)="cards.page.set($event)" [size]="cards.size()" (sizeChange)="cards.size.set($event)" [total]="cards.total()" [sizes]="cards.sizes" noun="certificados registrados" [always]="true" />
             } @else {
               <p class="text-muted-foreground">{{ t.noIssued }}</p>
             }
@@ -280,13 +286,22 @@ export default class CertificatesPage {
   protected readonly stats = computed(() => {
     const t = this.i18n.t().certificates;
     const items = this.items();
+    const eligible = this.facade.mine.data()?.eligible ?? [];
     return [
-      { label: t.total, value: items.length },
-      { label: t.anchoredCount, value: items.filter((c) => c.anchorTxHash).length },
-      { label: t.readyCount, value: this.facade.mine.data()?.eligible.length ?? 0 },
-    ];
+      // [2026-11-25]: icono + tono por cifra (total = marca · anclados en Sepolia = info · listos para solicitar = éxito) | `as const` (TS): tipos literales
+      // [2026-11-25 · pedido del usuario «complemente con las cifras de Gestión → Certificados»]: emitidos (vigentes · revocados), anclados, pendientes de anclaje,
+      //   listos, exámenes finales por presentar y aprobados → MISMOS conceptos que Gestión, filtrados a MIS certificados y cursos (BD) | `filter` (ES5)
+      { label: t.total, value: items.length, icon: 'award', tone: 'brand', foot: this.i18n.fmt(t.kpiValidRevoked, { valid: items.filter((c) => c.status !== 'revoked').length, revoked: items.filter((c) => c.status === 'revoked').length }) },
+      { label: t.anchoredCount, value: items.filter((c) => c.anchorTxHash).length, icon: 'link', tone: 'info', foot: t.kpiSepolia },
+      { label: t.kpiPending, value: items.filter((c) => !c.anchorTxHash && c.status !== 'revoked').length, icon: 'clock', tone: 'warning', foot: t.kpiQueued },
+      // [2026-11-26 · pedido del usuario «solo 5, las más importantes»]: sin «Listos» (= por presentar + aprobados, cifra repetida)
+      { label: t.kpiFinals, value: eligible.filter((e) => !e.examPassed).length, icon: 'file-text', tone: 'brand', foot: t.kpiFinalsFoot },
+      { label: t.kpiPassed, value: eligible.filter((e) => e.examPassed).length, icon: 'trophy', tone: 'info', foot: t.kpiPassedFoot },
+    ] as const;
   });
 
+  // [2026-11-25]: paginación de las tarjetas (12 por página por defecto) | `cardPager` (molécula pagination)
+  protected readonly cards = cardPager(() => this.visible());
   constructor() {
     void this.facade.load();
   }

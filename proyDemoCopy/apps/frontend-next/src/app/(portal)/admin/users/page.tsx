@@ -1,13 +1,20 @@
 import type { Metadata } from "next";
 import { RememberReturn } from "@/components/shared/RememberReturn"; // [2026-10-23 · 4.º pase]: el «Volver» de los formularios regresa a esta pestaña/filtros
 import Link from "next/link";
-import { listUsers, listQuizzes, type AdminUser } from "@/lib/quiz-api";
+import { listUsers, listQuizzes, getExamCatalog, type AdminUser } from "@/lib/quiz-api";
+import { pendingExams } from "@/components/quiz/QuizAdminTable"; // [2026-11-26]: exámenes de las tarjetas aún sin generar
+import { examKindParam } from "@/components/quiz/QuizFilters";
 import type { PaginatedQuizzes } from "@/types/quiz";
 import { DeactivateUserButton } from "@/components/admin/DeactivateUserButton";
+import { FilterPanel } from "@/components/admin/FilterPanel"; // [2026-11-18]: MISMO panel de filtros que Exámenes y Cursos (contenedor a todo el ancho + «Filtrar» y «Limpiar»)
+import { RowActions } from "@/components/admin/RowActions"; // [2026-11-18]: Ver · Editar como iconos con tooltip; «Editar» abre el formulario en un modal
 import { QuizAdminTable } from "@/components/quiz/QuizAdminTable";
 import { QuizFilters } from "@/components/quiz/QuizFilters"; // [2026-10-31]: mismo panel que Cursos, Recursos y Actividades
+import { UserStatsCards } from "@/components/admin/UserStatsCards"; // [2026-11-19]: tarjetas de resumen de usuarios (diseño docs/03)
+import { ExamStatsCards } from "@/components/quiz/ExamStatsCards"; // [2026-11-19]: 4 tarjetas de resumen (diseño docs/03) con datos de la BD
 import { isLanguage } from "@/lib/languages";
 import { ManagementHeader } from "@/components/portal/ManagementHeader";
+import { Pagination, pageSize } from "@/components/shared/Pagination"; // [2026-11-22]: paginador común (diseño 16.1)
 import { CourseExamBanner } from "../certificados/CourseExamBanner";
 
 export const metadata: Metadata = {
@@ -23,6 +30,7 @@ type Tab = "usuarios" | "examenes";
 interface SearchParams {
   tab?: string;
   page?: string;
+  size?: string; // [2026-11-22]: filas por página («Mostrar [10 ▾]»)
   role?: string;
   search?: string;
   category?: string;
@@ -30,6 +38,7 @@ interface SearchParams {
   language?: string; // [2026-10-31]: filtros de Exámenes
   status?: string;
   curso?: string; // [2026-11-09]: curso recién creado/editado → banner para generar su examen final
+  kind?: string; // [2026-11-26]: filtro «Tipo» (practice · final · level)
 }
 
 const ROLE_LABEL: Record<string, string> = {
@@ -73,13 +82,13 @@ async function UsersTab({ sp }: { sp: SearchParams }) {
   try {
     data = await listUsers({
       page: sp.page ? parseInt(sp.page, 10) : 1,
-      limit: 10,
+      limit: pageSize(sp.size), // Lista blanca 10/25/50
       role: sp.role,
       search: sp.search,
     });
   } catch (err) {
     error = err instanceof Error ? err.message : "Error cargando usuarios";
-    data = { data: [], total: 0, page: 1, limit: 10 };
+    data = { data: [], total: 0, page: 1, limit: pageSize(sp.size) };
   }
 
   return (
@@ -98,44 +107,17 @@ async function UsersTab({ sp }: { sp: SearchParams }) {
         </Link>
       </div>
 
-      <form className="flex flex-wrap items-end gap-3" action="/admin/users">
-        <input type="hidden" name="tab" value="usuarios" />
-        <div>
-          <label htmlFor="search" className="block text-xs font-semibold uppercase text-muted-foreground mb-1">
-            Buscar
-          </label>
-          <input
-            id="search"
-            name="search"
-            type="search"
-            defaultValue={sp.search ?? ""}
-            placeholder="Nombre o email"
-            className="control"
-          />
-        </div>
-        <div>
-          <label htmlFor="role" className="block text-xs font-semibold uppercase text-muted-foreground mb-1">
-            Rol
-          </label>
-          <select
-            id="role"
-            name="role"
-            defaultValue={sp.role ?? ""}
-            className="control"
-          >
-            <option value="">Todos</option>
-            <option value="USER">Estudiante</option>
-            <option value="TEACHER">Docente</option>
-            <option value="ADMIN">Administrador</option>
-          </select>
-        </div>
-        <button
-          type="submit"
-          className="btn btn-primary"
-        >
-          Filtrar
-        </button>
-      </form>
+      {/* [Resumen · 2026-11-19]: tarjetas con el mismo diseño que Exámenes, encima de los filtros */}
+      <UserStatsCards />
+
+      {/* [Filtros · 2026-11-18]: FilterPanel (surface a todo el ancho) → buscar + rol, «Filtrar» y «Limpiar» (vuelve a la pestaña sin filtros) | GET nativo: URL compartible, funciona sin JS */}
+      <FilterPanel
+        label="Filtros de usuarios"
+        clearHref={{ pathname: "/admin/users", query: { tab: "usuarios" } }}
+        hidden={{ tab: "usuarios" }}
+        search={{ value: sp.search, placeholder: "Nombre o email" }}
+        selects={[{ name: "role", label: "Rol", value: sp.role, all: "Todos", options: Object.entries(ROLE_LABEL).map(([value, label]) => ({ value, label })) }]}
+      />
 
       {error && (
         <div
@@ -196,21 +178,10 @@ async function UsersTab({ sp }: { sp: SearchParams }) {
                     })}
                   </td>
                   <td className="py-2 px-4">
+                    {/* [Acciones · 2026-11-18]: iconos con tooltip (Ver · Editar en modal) + Desactivar/Habilitar | [Principio]: DRY (mismo RowActions que Cursos, Exámenes y Recursos) */}
                     <div className="flex flex-wrap items-center gap-2">
-                      <Link href={`/admin/users/${u.id}`} className="btn btn-outline btn-sm" aria-label={`Ver ${u.firstName} ${u.lastName}`}>
-                        Ver
-                      </Link>
-                      <Link
-                        href={`/admin/users/${u.id}/edit`}
-                        className="btn btn-outline btn-sm"
-                      >
-                        Editar
-                      </Link>
-                      <DeactivateUserButton
-                        userId={u.id}
-                        userName={`${u.firstName} ${u.lastName}`}
-                        isActive={u.isActive}
-                      />
+                      <RowActions title={`${u.firstName} ${u.lastName}`} viewHref={`/admin/users/${u.id}`} editHref={`/admin/users/${u.id}/edit`} deleteTitle="" />
+                      <DeactivateUserButton icon userId={u.id} userName={`${u.firstName} ${u.lastName}`} isActive={u.isActive} />
                     </div>
                   </td>
                 </tr>
@@ -220,23 +191,7 @@ async function UsersTab({ sp }: { sp: SearchParams }) {
         </table>
       </div>
 
-      {data.total > data.limit && (
-        <nav className="flex items-center justify-center gap-2" aria-label="Paginación">
-          {Array.from({ length: Math.ceil(data.total / data.limit) }, (_, i) => i + 1).map((p) => (
-            <a
-              key={p}
-              href={`/admin/users?${buildQuery(sp, { tab: "usuarios", page: String(p) })}`}
-              className={
-                p === data.page
-                  ? "btn btn-primary btn-sm min-w-9"
-                  : "btn btn-outline btn-sm min-w-9"
-              }
-            >
-              {p}
-            </a>
-          ))}
-        </nav>
-      )}
+      <Pagination page={data.page} pages={Math.max(1, Math.ceil(data.total / data.limit))} total={data.total} size={data.limit} noun="usuarios registrados" pathname="/admin/users" query={{ ...sp, tab: "usuarios" }} />
     </section>
   );
 }
@@ -248,18 +203,18 @@ async function ExamsTab({ sp }: { sp: SearchParams }) {
   try {
     data = await listQuizzes({
       page: sp.page ? parseInt(sp.page, 10) : 1,
-      limit: 10,
+      limit: pageSize(sp.size), // Lista blanca 10/25/50
       category: sp.category,
       difficulty: sp.difficulty,
       language: activeLanguage,
       search: sp.search,
       status: sp.status,
-      kind: "all", // [2026-11-09]: también los exámenes finales de curso y de nivel (antes solo práctica)
+      kind: examKindParam(sp.kind), // [2026-11-26]: «Tipo» elegido o todos · [2026-11-09]: también los finales de curso y de nivel
       publishedOnly: false, // [2026-10-25]: Gestión lista también los borradores (antes un examen recién creado no aparecía en la tabla)
     });
   } catch (err) {
     error = err instanceof Error ? err.message : "Error cargando exámenes";
-    data = { data: [], total: 0, page: 1, limit: 10 };
+    data = { data: [], total: 0, page: 1, limit: pageSize(sp.size) };
   }
 
   return (
@@ -270,6 +225,8 @@ async function ExamsTab({ sp }: { sp: SearchParams }) {
           {data.total} {data.total === 1 ? "examen" : "exámenes"} en la plataforma.
         </p>
         <div className="flex flex-wrap items-center gap-3">
+          {/* [2026-11-26 · RF-154]: consignas de Reading/Listening/Writing/Speaking del examen de nivel + revisión docente (Angular /evaluacion/gestion → `<a>`) */}
+          <a href="/evaluacion/gestion" className="btn btn-outline">Consignas del examen de nivel</a>
           <Link
             href="/quiz/create"
             className="btn btn-primary"
@@ -278,6 +235,9 @@ async function ExamsTab({ sp }: { sp: SearchParams }) {
           </Link>
         </div>
       </div>
+
+      {/* [Resumen · 2026-11-19]: convocatorias abiertas, calificados hoy, aprobación global y pendientes orales — encima de los filtros como en el diseño 03 */}
+      <ExamStatsCards />
 
       {sp.curso && <CourseExamBanner courseId={sp.curso} />}
       <QuizFilters sp={{ ...sp, tab: "examenes" }} pathname="/admin/users" activeLanguage={activeLanguage} />
@@ -291,25 +251,9 @@ async function ExamsTab({ sp }: { sp: SearchParams }) {
         </div>
       )}
 
-      <QuizAdminTable quizzes={data.data} />
+      <QuizAdminTable quizzes={data.data} pending={sp.status === "published" ? [] : pendingExams(await getExamCatalog().catch(() => []), data.data, { kind: sp.kind, language: activeLanguage, search: sp.search })} />
 
-      {data.total > data.limit && (
-        <nav className="flex items-center justify-center gap-2" aria-label="Paginación">
-          {Array.from({ length: Math.ceil(data.total / data.limit) }, (_, i) => i + 1).map((p) => (
-            <a
-              key={p}
-              href={`/admin/users?${buildQuery(sp, { tab: "examenes", page: String(p) })}`}
-              className={
-                p === data.page
-                  ? "btn btn-primary btn-sm min-w-9"
-                  : "btn btn-outline btn-sm min-w-9"
-              }
-            >
-              {p}
-            </a>
-          ))}
-        </nav>
-      )}
+      <Pagination page={data.page} pages={Math.max(1, Math.ceil(data.total / data.limit))} total={data.total} size={data.limit} noun="exámenes registrados" pathname="/admin/users" query={{ ...sp, tab: "examenes" }} />
     </section>
   );
 }

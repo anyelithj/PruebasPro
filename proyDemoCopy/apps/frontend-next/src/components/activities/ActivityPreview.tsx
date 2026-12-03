@@ -1,4 +1,5 @@
 import { SpeakButton } from "@/components/curriculum/SpeakButton";
+import { shownEmoji } from "@/lib/emoji"; // [2026-11-27]: solo emojis Unicode reales
 import { IpaTextHost } from "@/components/language/IpaTextHost"; // [2026-10-28]: IPA + traducción calculadas (<aula-ipa-text>, caché compartida) cuando el contenido no las trae guardadas
 import { apiFetch } from "@/lib/api-client";
 import { getCurrentAccessToken } from "@/lib/auth";
@@ -193,7 +194,7 @@ export async function ActivityPreview({ tab, id, viewHref, title }: { tab: Activ
               <caption className="sr-only">Vocabulario de {title} en cada idioma, con IPA y sonido</caption>
               <thead className="sticky top-0 z-20 bg-muted">
                 <tr>
-                  <th scope="col" className="sticky left-0 z-10 bg-muted p-3">Concepto</th>
+                  <th scope="col" className="sticky left-0 z-10 bg-muted p-3">Imagen</th>{/* [2026-11-27 · pedido del usuario]: la columna muestra la imagen o el emoji (antes «Concepto» con el texto) */}
                   <th scope="col" className="p-3"><span className="sr-only">Acciones</span></th>
                   {table.languages.map((l) => (
                     <th key={l} scope="col" className="p-3">{languageLabel(l)}</th>
@@ -203,10 +204,11 @@ export async function ActivityPreview({ tab, id, viewHref, title }: { tab: Activ
               <tbody>
                 {table.rows.map(({ concept, terms }) => (
                   <tr key={concept.id} className="border-t border-border align-top">
-                    <th scope="row" className="sticky left-0 z-10 bg-card p-3 font-medium">
+                    {/* [2026-11-27]: imagen o emoji grande; el significado queda como nombre accesible de la fila (sr-only) · `shownEmoji`: «:job:» o un emoji cortado no se pintan */}
+                    <th scope="row" className="sticky left-0 z-10 bg-card p-3 text-center font-medium">
                       {/* eslint-disable-next-line @next/next/no-img-element -- data URL o enlace del docente */}
-                      {concept.imageUrl ? <img src={concept.imageUrl} alt="" className="mr-1 inline size-8 rounded object-cover" /> : concept.emoji && <span aria-hidden className="mr-1">{concept.emoji}</span>}
-                      {concept.gloss}
+                      {concept.imageUrl ? <img src={concept.imageUrl} alt="" className="mx-auto size-12 rounded-lg object-cover" /> : shownEmoji(concept.emoji) ? <span aria-hidden className="text-4xl leading-none">{shownEmoji(concept.emoji)}</span> : <span aria-hidden className="text-muted-foreground">—</span>}
+                      <span className="sr-only">{concept.gloss}</span>
                     </th>
                     {/* [2026-11-03]: «Editar» por fila → editor de Políglota abierto en ESTE concepto (#concept-<id>) */}
                     <td className="p-3">

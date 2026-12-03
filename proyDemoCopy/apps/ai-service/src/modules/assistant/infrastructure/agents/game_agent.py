@@ -5,6 +5,9 @@
 [Paradigma]: POO + asíncrono.
 """
 
+import json  # stdlib: desenvolver el JSON anidado de «reply»
+import re  # stdlib: respaldo cuando el JSON viene mal escapado
+
 from src.modules.assistant.domain.entities.conversation import Conversation
 from src.modules.assistant.domain.interfaces.agent import AgentReply
 from src.modules.assistant.domain.interfaces.game_engine import GameEngine
@@ -35,6 +38,30 @@ ENGINES: dict[GameType, GameEngine] = {
 }
 
 
+_REPLY_JSON = re.compile(r'^\s*\{\s*"reply"\s*:\s*"(?P<t>.*)"\s*\}\s*$', re.S)  # `re.S` (Python): «.» también cruza saltos de línea
+
+
+def unwrap_reply(text: str) -> str:
+    """[Fix 2026-11-27 · Debate mostraba {"reply": "..."}]: el modelo pequeño anida el JSON dentro de «reply» → se desenvuelve hasta dejar solo el texto.
+
+    [Patrón]: Sanitizer en la frontera LLM → UI | [Principio]: la UI nunca ve sintaxis de programación | [Paradigma]: Funcional (pura, `for` acotado a 3 niveles).
+    """
+    text = text.strip()
+    for _ in range(3):  # Hasta 3 niveles de anidación; más no aparece en la práctica
+        try:
+            data = json.loads(text)  # `json.loads` (stdlib): ¿es un objeto JSON válido?
+            if isinstance(data, dict) and isinstance(data.get("reply"), str):
+                text = data["reply"].strip()
+                continue
+        except ValueError:  # `ValueError` ⊃ JSONDecodeError: no era JSON
+            m = _REPLY_JSON.match(text)  # JSON mal escapado → regex de respaldo
+            if m:
+                text = m.group("t").replace('\\"', '"').strip()
+                continue
+        break
+    return text
+
+
 class GameAgent:
     def __init__(self, llm: LLMClient, engines: dict[GameType, GameEngine] = ENGINES) -> None:
         self._llm = llm
@@ -53,7 +80,7 @@ class GameAgent:
         level = f" (CEFR level {context.level})" if context and context.level else ""
         prompt = f"Reply in {_LANG.get(language or 'en', 'English')}{level}.\n{move.llm_prompt}"
         data = await generate_json(self._llm, prompt, system=_SYSTEM, max_tokens=120, temperature=0.6)
-        text = str((data or {}).get("reply", "")).strip() or move.fallback  # LLM caído o sin JSON → respaldo del motor
+        text = unwrap_reply(str((data or {}).get("reply", ""))) or move.fallback  # LLM caído o sin JSON → respaldo del motor
         state = dict(move.state)
         if ctx.game == "taboo":  # El acierto del agente también lo decide el motor (no el LLM)
             state["solved"] = TabooEngine.solved(ctx, text)

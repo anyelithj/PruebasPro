@@ -12,7 +12,8 @@ import { IconComponent } from '@shared/ui/atoms/icon/icon.component';
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
   template: `
-    <div role="group" [attr.aria-label]="label()" class="flex flex-wrap gap-1.5">
+    <!-- [2026-11-25/26 · pedido del usuario «los pills Todos · EN Inglés… deben ocupar el 100 % del contenedor»]: rejilla \`auto-fit\` (CSS Grid) → cubren todo el ancho aunque pasen a 2 filas -->
+    <div role="group" [attr.aria-label]="label()" class="grid grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))] gap-1.5 [&>*]:justify-center">
       @if (allowAll()) {
         <button type="button" class="chip" [attr.aria-pressed]="!value()" (click)="value.set('')">
           <aula-icon name="sparkles" /> {{ allLabel() }}

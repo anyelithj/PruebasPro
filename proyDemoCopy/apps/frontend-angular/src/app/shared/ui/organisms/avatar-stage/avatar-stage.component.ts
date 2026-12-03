@@ -1,13 +1,14 @@
 import { IconComponent } from '@shared/ui/atoms/icon/icon.component';
 import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
 import { AvatarSvgComponent } from '@shared/ui/atoms/avatar-svg/avatar-svg.component';
+import { UserAvatarComponent } from '@shared/ui/atoms/user-avatar/user-avatar.component'; // [2026-11-26]: avatar del alumno en los diálogos
 import { moves, type AvatarState, type AvatarStateLabels } from './avatar-state';
 // [AvatarStageComponent · Organismo · Sprint 9.7 · RF-118/RF-122]: escenario del avatar (voz, canto o escucha) — personaje, anillo de estado y estado en texto | [Patrón]: Atomic Design (organismo) + State Machine (AvatarState) | [Principio]: DRY (reproductor de canciones, conversación y diálogos guionados) + SRP | [Paradigma]: Declarativo + Reactivo (signals)
 // [A11y]: el estado se anuncia en texto con aria-live (no solo con la animación) · prefers-reduced-motion → la boca no se mueve y el anillo no late
 
 @Component({
   selector: 'aula-avatar-stage',
-  imports: [IconComponent, AvatarSvgComponent],
+  imports: [IconComponent, AvatarSvgComponent, UserAvatarComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
   template: `
@@ -20,7 +21,19 @@ import { moves, type AvatarState, type AvatarStateLabels } from './avatar-state'
           [class.motion-safe:animate-ping]="state() === 'listening'"
           aria-hidden="true"
         ></span>
-        <aula-avatar-svg [mouth]="mouth()" [size]="size()" [variant]="variant()" />
+        @if (character() === 'user') {
+          <!-- [2026-11-26 · pedido del usuario · solo Diálogos]: la cara del avatar del alumno (encuadre de cabeza) con la MISMA boca y parpadeo que «Aula» -->
+          <span
+            class="relative block overflow-hidden rounded-full bg-[#1E1B4B]"
+            [style.width.px]="size()"
+            [style.height.px]="size()"
+            aria-hidden="true"
+          >
+            <aula-user-avatar class="absolute left-1/2 top-0 block h-[220%] -translate-x-1/2" size="h-full w-auto" [mouth]="mouth()" [orDefault]="true" />
+          </span>
+        } @else {
+          <aula-avatar-svg [mouth]="mouth()" [size]="size()" [variant]="variant()" />
+        }
         <!-- [2026-11-05 · Karaoke]: micrófono en la mano del avatar y notas que flotan mientras canta -->
         @if (microphone() && micOn() !== null) {
           <!-- [2026-11-11]: el micrófono ES el interruptor de la voz del avatar (antes un botón aparte «Voz del avatar») | aria-pressed = estado -->
@@ -75,6 +88,7 @@ export class AvatarStageComponent {
   readonly name = input('');
   readonly size = input(132);
   readonly variant = input<'brand' | 'alt'>('brand');
+  readonly character = input<'aula' | 'user'>('aula'); // [2026-11-26]: 'user' = avatar guardado del alumno (Diálogos); 'aula' = personaje de la plataforma
   readonly microphone = input(false); // [2026-11-05]: karaoke → micrófono + notas musicales
   readonly micOn = input<boolean | null>(null); // [2026-11-11]: null = micrófono decorativo · true/false = interruptor de la voz
   readonly micLabel = input('');

@@ -22,8 +22,9 @@ describe('GrammarTopicPage', () => {
     fixture.componentRef.setInput('topicId', 'g1');
     await settle(fixture);
     expect(el.querySelector('h1')?.textContent).toContain('Present Simple');
-    expect(el.textContent).toContain('Uso');
-    expect(el.textContent).toContain('Fórmula');
+    expect(el.textContent).toContain('Afirmativa'); // [2026-11-23 · diseño 12]: modalidad deducida de la oración (nunca «Uso»)
+    expect(el.querySelector('tbody')?.textContent).not.toContain('Uso');
+    expect(el.textContent).not.toContain('Fórmula canónica'); // [2026-11-26 · pedido del usuario]: sin el bloque «Fórmula canónica»; la fórmula va en la estructura
     expect(el.textContent).toContain('Sujeto + verbo (+s)');
     expect(el.textContent).toContain('es-e1'); // Traducción visible por defecto
     expect(el.querySelectorAll('button[data-word]').length).toBe(5); // «I drink coffee every morning» → 5 palabras pulsables

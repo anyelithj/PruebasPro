@@ -22,7 +22,7 @@ export interface LlmResult {
 }
 
 export interface CurriculumLlm {
-  generateJson(prompt: string, maxTokens: number, temperature?: number): Promise<LlmResult>; // [2026-10-20]: `temperature` opcional → los reintentos piden más variedad
+  generateJson(prompt: string, maxTokens: number, temperature?: number, timeoutMs?: number): Promise<LlmResult>; // [2026-11-26]: `timeoutMs` opcional → plazo de esta inferencia (reglas gramaticales con hora límite) // [2026-10-20]: `temperature` opcional → los reintentos piden más variedad
 }
 
 // `Symbol` (ES2015): token único de inyección (evita colisiones de nombres en el contenedor DI de NestJS)

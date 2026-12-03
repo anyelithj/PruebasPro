@@ -11,6 +11,7 @@ from src.modules.own_llm.application.use_cases.correct_writing import CorrectWri
 from src.modules.own_llm.domain.correction_diff import diff_findings, merge_findings
 from src.modules.own_llm.infrastructure.models.writing_corrector_model import WritingCorrectorModel, parse_draft
 from src.shared.domain.error_finding import ErrorFinding
+from tests.unit.languages_fakes import router
 
 
 def spans(findings):
@@ -71,7 +72,7 @@ class FakeLlm:
 async def test_auto_detecta_el_idioma_y_lo_informa():
     reply = json.dumps({"findings": [], "corrected_text": "Je vais au cinéma.", "explanation_es": "ok"})
     llm = FakeLlm(reply)
-    uc = CorrectWritingUseCase(WritingCorrectorModel(llm, ("aula-corrector", "base")))
+    uc = CorrectWritingUseCase(WritingCorrectorModel(llm, router()))
     res = await uc.execute(WritingRequest(text="Je allez au cinéma", language="auto"))
     assert res.language == "fr" and res.detected_language == "fr"
     assert "Language: French" in llm.prompts[0]

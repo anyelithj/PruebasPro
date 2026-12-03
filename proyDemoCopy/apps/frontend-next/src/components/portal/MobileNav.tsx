@@ -101,7 +101,7 @@ export function SidebarToggleButton() {
 export function PortalFrame({ children }: { children: React.ReactNode }) {
   const { collapsed } = useMobileNav();
   return (
-    <div className={cn("min-h-screen bg-background lg:grid motion-safe:transition-[grid-template-columns]", collapsed ? "lg:grid-cols-[72px_1fr]" : "lg:grid-cols-[260px_1fr]")}>
+    <div data-portal-frame className={cn("min-h-screen bg-background lg:grid motion-safe:transition-[grid-template-columns]", collapsed ? "lg:grid-cols-[72px_1fr]" : "lg:grid-cols-[260px_1fr]")}>
       {children}
     </div>
   );

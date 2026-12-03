@@ -44,25 +44,29 @@ export const DICTATION_MIN_SENTENCES = 5;
 // Fin de frase = . ! ? … (+ comillas) + espacio + mayúscula/dígito/signo de apertura · «Mr.», «Sra.» o una inicial («J.») no cierran | Función pura
 const BOUNDARY = /[.!?…]+["'»”’)\]]*\s+(?=["'«“‘(\[¿¡—–-]?[\p{Lu}\p{N}])/gu;
 const ABBREVIATIONS: ReadonlySet<string> = new Set(["mr.", "mrs.", "ms.", "dr.", "prof.", "st.", "jr.", "sr.", "vs.", "etc.", "e.g.", "i.e.", "no.", "mt.", "inc.", "ltd.", "sra.", "srta.", "dra.", "ud.", "uds.", "pág.", "núm.", "av.", "aprox.", "m.", "mme.", "mlle.", "p.ex.", "cf.", "z.b.", "bzw.", "usw.", "hr.", "fr.", "nr.", "ca.", "d.h.", "u.a.", "sr.ª", "dr.ª", "v.", "pe."]);
-export function sentencesIn(paragraph: string): number {
+// [splitSentences · 2026-11-22]: las frases de un párrafo (misma regla) → la tabla «Frases del texto» de Crear actividad | Función pura
+export function splitSentences(paragraph: string): string[] {
   const text = paragraph.replace(/\s+/g, " ").trim();
-  if (!text) return 0;
-  let n = 1;
+  if (!text) return [];
+  const out: string[] = [];
   let start = 0;
   for (const m of text.matchAll(BOUNDARY)) {
     const idx = m.index ?? 0;
     const w = `${text.slice(start, idx).split(" ").pop() ?? ""}.`.toLowerCase().replace(/^[("'«“‘¿¡]+/, "");
     if (m[0].startsWith(".") && !m[0].startsWith("..") && (/^\p{L}\.$/u.test(w) || ABBREVIATIONS.has(w))) continue;
-    n++;
+    const end = idx + m[0].trimEnd().length; // El signo final se queda con su frase
+    out.push(text.slice(start, end).trim());
     start = idx + m[0].length;
   }
-  return n;
+  out.push(text.slice(start).trim());
+  return out.filter(Boolean);
 }
+export const sentencesIn = (paragraph: string): number => splitSentences(paragraph).length; // [DRY]: el conteo sale de la misma partición
 // [dictationProblems]: mensajes que dicen QUÉ falta y CÓMO arreglarlo | Función pura
 export function dictationProblems(paragraphs: readonly string[]): string[] {
   const rule = `un dictado necesita al menos ${DICTATION_MIN_PARAGRAPHS} párrafos de ${DICTATION_MIN_SENTENCES} frases o más`;
   if (paragraphs.length < DICTATION_MIN_PARAGRAPHS)
-    return [`El texto tiene ${paragraphs.length} párrafo(s) y ${rule}: añade párrafos con «Añadir párrafo» o vuelve a generar el texto.`];
+    return [`El texto tiene ${paragraphs.length} párrafo(s) y ${rule}: añade párrafos con «Añadir párrafo» y frases con «+» en la tabla, o vuelve a generar el texto.`];
   return paragraphs.flatMap((p, i) => {
     const n = sentencesIn(p);
     return n < DICTATION_MIN_SENTENCES ? [`El párrafo ${i + 1} tiene ${n} frase(s) y ${rule}: escribe ${DICTATION_MIN_SENTENCES - n} frase(s) más en él o únelo con otro párrafo.`] : [];
@@ -151,3 +155,9 @@ export function paragraphsFromSentences(sentences: readonly Pick<ReadingSentence
   }
   return out.map((p) => p.join(verse ? "\n" : " "));
 }
+
+// [speechSeconds · 2026-11-19]: duración estimada del audio TTS de una frase (≈ 2,5 palabras/s = 150 ppm, ritmo de dictado) · mínimo 1 s | Función pura
+// ponytail: estimación por palabras; si /api/audio llega a devolver la duración real del WAV, usar esa
+export const speechSeconds = (text: string): number => Math.max(1, Math.round(text.trim().split(/\s+/).filter(Boolean).length / 2.5));
+// [mmss]: 24 → «00:24» | `padStart` (ES2017) | Función pura
+export const mmss = (secs: number): string => `${String(Math.floor(secs / 60)).padStart(2, "0")}:${String(secs % 60).padStart(2, "0")}`;

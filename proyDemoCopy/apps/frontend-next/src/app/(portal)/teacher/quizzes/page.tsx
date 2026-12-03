@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { RememberReturn } from "@/components/shared/RememberReturn"; // [2026-10-23 · 4.º pase]: el «Volver» de los formularios regresa a esta pestaña/filtros
 import Link from "next/link";
-import { listQuizzes } from "@/lib/quiz-api";
+import { getExamCatalog, listQuizzes } from "@/lib/quiz-api";
+import { pendingExams } from "@/components/quiz/QuizAdminTable"; // [2026-11-26]: exámenes de las tarjetas aún sin generar
+import { examKindParam } from "@/components/quiz/QuizFilters";
 import type { PaginatedQuizzes } from "@/types/quiz";
 import { QuizAdminTable } from "@/components/quiz/QuizAdminTable";
 import { ManagementHeader } from "@/components/portal/ManagementHeader";
@@ -25,6 +27,7 @@ interface SearchParams {
   search?: string; // [2026-10-30]: Buscar · Estado (mismo panel que Recursos y Actividades)
   status?: string;
   curso?: string; // [2026-11-09]: curso recién creado/editado → banner para generar su examen final
+  kind?: string; // [2026-11-26]: filtro «Tipo» (practice · final · level)
 }
 
 function buildQuery(sp: SearchParams, overrides: Record<string, string>): string {
@@ -51,7 +54,7 @@ export default async function TeacherQuizzesPage(props: { searchParams: Promise<
       publishedOnly: false,
       search: sp.search,
       status: sp.status,
-      kind: "all", // [2026-11-06]: el docente también revisa/edita los exámenes finales y de nivel generados por la IA
+      kind: examKindParam(sp.kind), // [2026-11-26]: «Tipo» elegido o todos · [2026-11-06]: el docente también revisa/edita los finales y de nivel
     });
   } catch (err) {
     error = err instanceof Error ? err.message : "Error cargando exámenes";
@@ -71,6 +74,8 @@ export default async function TeacherQuizzesPage(props: { searchParams: Promise<
             {data.total} {data.total === 1 ? "examen" : "exámenes"} en la plataforma.
           </p>
           <div className="flex flex-wrap items-center gap-3">
+            {/* [2026-11-26 · RF-154]: consignas de Reading/Listening/Writing/Speaking del examen de nivel + revisión docente (Angular /evaluacion/gestion → `<a>`) */}
+            <a href="/evaluacion/gestion" className="btn btn-outline">Consignas del examen de nivel</a>
             <Link
               href="/quiz/create"
               className="btn btn-primary"
@@ -92,7 +97,7 @@ export default async function TeacherQuizzesPage(props: { searchParams: Promise<
           </div>
         )}
 
-        <QuizAdminTable quizzes={data.data} />
+        <QuizAdminTable quizzes={data.data} pending={sp.status === "published" ? [] : pendingExams(await getExamCatalog().catch(() => []), data.data, { kind: sp.kind, language: activeLanguage, search: sp.search })} />
 
         {data.total > data.limit && (
           <nav className="flex items-center justify-center gap-2" aria-label="Paginación">

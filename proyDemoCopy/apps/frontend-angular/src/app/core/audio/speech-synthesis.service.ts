@@ -17,6 +17,11 @@ const VOICE_LANG: Readonly<Record<string, string>> = {
   ru: 'ru-RU',
 };
 
+// [speechLocale · 2026-11-29 · «el micrófono no toma la pronunciación del idioma»]: «de» → «de-DE» para el RECONOCIMIENTO de voz (Chrome reconoce
+//   mejor con región; con «de» a secas a veces cae en el modelo del sistema) | Función pura | [Principio]: DRY (mismo mapa que la voz)
+export const speechLocale = (lang: string): string =>
+  lang.includes('-') ? lang : (VOICE_LANG[lang] ?? (lang === 'en' ? 'en-US' : lang));
+
 // [NATURAL · 2026-10-20]: voces neuronales/naturales que traen Edge, Chrome, Windows 11 y macOS → suenan humanas (espeak-ng suena robótico)
 const NATURAL = /natural|neural|online|google|premium|enhanced|siri/i;
 

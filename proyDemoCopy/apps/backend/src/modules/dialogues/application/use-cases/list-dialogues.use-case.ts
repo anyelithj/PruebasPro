@@ -28,8 +28,10 @@ export class ListDialoguesUseCase {
       ...(f.level ? { level: f.level } : {}),
       ...(f.topic ? { topicId: f.topic } : {}),
     };
-    if (f.mine) where.createdBy = actor.id;
-    else if (actor.role === 'ADMIN' && f.pending)
+    // [Fix 2026-11-22]: Gestión (mine) del ADMIN = todos los diálogos en cualquier estado; el docente, solo los suyos | mismo criterio que Music/Reading/GameDecks
+    if (f.mine) {
+      if (actor.role !== 'ADMIN') where.createdBy = actor.id;
+    } else if (actor.role === 'ADMIN' && f.pending)
       where.levelStatus = 'estimated';
     else where.levelStatus = 'confirmed';
     return this.dialogues.find({

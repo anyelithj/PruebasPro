@@ -1,20 +1,23 @@
 "use client"; // [Next.js]: Client Component → borrador en memoria, importación en el navegador y Server Actions
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
+import { DraftSentencesTable } from "@/components/reading/DraftSentencesTable"; // [2026-11-22]: frases del texto en tabla (diseño 12)
+import { DICTATION_MIN_SENTENCES } from "@/lib/reading"; // [2026-11-22]: mínimo de frases por párrafo de un dictado (aviso en la tabla)
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { FileUp, PenLine, Plus, Sparkles } from "lucide-react";
 import { ChoiceCard, CountInput, Step } from "@/components/curriculum/CurriculumItemForm"; // [DRY]: MISMOS bloques que «Crear recurso»
 import { ACTIVITY_KINDS, LEVEL_FROM_TEXT, draftOrigin, emptyDraft, fieldApplies, mergeDraft, ORIGIN_KEY, validateDraft, wordCount, type ActivityDraft, type CreatableKind, type DraftOrigin, type Entry, type ImportSource } from "@/lib/activity-kinds";
 import { onlyLanguage, type Extracted } from "@/lib/resource-import";
-import { createActivityAction, draftActivityAction } from "@/app/(portal)/admin/activities/actions";
+import { createActivityAction, draftActivityAction, regenerateEntryAction } from "@/app/(portal)/admin/activities/actions";
 import { FieldInput } from "./FieldInput";
 import { DraftEditor, UID } from "./DraftEditor";
 import { SourceImport } from "./SourceImport";
 import { ResultDialog, useResultDialog } from "@/components/shared/ResultDialog"; // [2026-10-28]: MISMO modal «se creó con éxito» → Continuar que «Crear recurso» y «Crear examen» (antes toast + redirección inmediata)
-import { activityCurated, ACTIVITY_TOPIC_SOURCE, TopicSelect, topicGroups, useCatalogTopics } from "@/components/curriculum/TopicSelect"; // [2026-10-27 · DRY]: MISMO campo «Tema» que «Crear recurso»
+import { activityCurated, ACTIVITY_TOPIC_SOURCE, TopicSelect, topicGroups, useCatalogTopics, useReadingTopics } from "@/components/curriculum/TopicSelect"; // [2026-10-27 · DRY]: MISMO campo «Tema» que «Crear recurso»
 import type { CefrLevel } from "@/types/courses";
 import { textLevel, topicLevel } from "@/config/curriculum-topics"; // [2026-11-16]: ¿el tema libre trae nivel?
 import type { Language } from "@/types/quiz";
+import { useBusy } from "@/components/shared/BusyOverlay"; // [2026-11-30]: spinner centrado «Cargando…» + avance de la IA
 // [ActivityCreateForm · 2026-10-24]: pasos «Datos» y «Contenido» de Gestión → Crear actividad — TODO en la página (sin ventanas modales), igual que «Crear recurso»
 // Contenido con tres caminos en tarjetas iguales: IA (borrador de NestJS/Ollama), a mano (filas vacías) e importar (archivo, enlace, OCR, audio/video)
 // El formulario es GENÉRICO: los campos, el mapeo de lo importado, la IA y el guardado salen de la estrategia del tipo (lib/activity-kinds)
@@ -27,12 +30,13 @@ interface ActivityCreateFormProps {
   languages?: string[]; // [2026-11-11]: Poliglota → idiomas elegidos en el paso 2 (multiselect)
   listHref: string;
   firstStep: number; // Número del primer paso de este formulario (la página pinta los anteriores)
+  langField?: ReactNode; // [2026-11-27 · Canción y Lectura]: el campo «Idioma» va DENTRO de «Datos» (antes paso propio) | [Patrón]: Slot
 }
 
 let seq = 0; // Contador del módulo → `_uid` único por fila sin depender de Date/random (SSR-safe: solo se usa en eventos)
 const withUid = (e: Entry): Entry => ({ ...e, [UID]: e[UID] ?? `r${++seq}` });
 
-export function ActivityCreateForm({ kind, language, level, languages, listHref, firstStep }: ActivityCreateFormProps) {
+export function ActivityCreateForm({ kind, language, level, languages, listHref, firstStep, langField }: ActivityCreateFormProps) {
   const s = ACTIVITY_KINDS[kind];
   const ctx = { language, level };
   const [rawDraft, setDraft] = useState<ActivityDraft>(() => emptyDraft(kind));
@@ -44,6 +48,9 @@ export function ActivityCreateForm({ kind, language, level, languages, listHref,
   const [useSource, setUseSource] = useState(true);
   const [busy, setBusy] = useState<"ai" | "save" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // [2026-11-30 · pedido del usuario]: spinner centrado mientras la IA genera o se guarda · «Generando 10 elementos…» (la acción es una sola llamada)
+  const [aiStep, setAiStep] = useState<string | null>(null); // [2026-11-30]: «Generando 4 de 10…» durante las tandas
+  useBusy(busy !== null, busy === "ai" ? (aiStep ?? `Generando ${count} ${count === 1 ? "elemento" : "elementos"}…`) : undefined);
   const [notice, setNotice] = useState<string | null>(null);
   const [problems, setProblems] = useState<string[]>([]);
   const [customTopic, setCustomTopic] = useState(false); // [2026-10-27]: «Otro tema (escribirlo)…» del select de temas
@@ -55,7 +62,11 @@ export function ActivityCreateForm({ kind, language, level, languages, listHref,
   // [Temas · 2026-10-27]: misma fuente que Recursos (catálogo curado + temario guardado) según la sección
   const topicSrc = ACTIVITY_TOPIC_SOURCE[kind];
   const catalog = useCatalogTopics({ language: language as Language | "", level: level as CefrLevel | "", skill: topicSrc?.skill ?? "", kind: topicSrc?.kind ?? "exercise" });
-  const groups = topicGroups(activityCurated(kind, language as Language | "", level as CefrLevel | ""), catalog);
+  // [Lectura · 2026-11-22]: primero los temas de lectura por género (de la BD), luego el temario común | `extra` de topicGroups quita duplicados
+  const readingTopics = useReadingTopics(language, String(draft.meta.genre ?? ""), kind === "reading");
+  // [Fix 2026-11-23 · Lectura y dictados]: SOLO temas de lectura/dictado guardados en BD (por género) — antes se mezclaban vocabulario, frases y gramática
+  // del temario común · un tema nuevo se escribe con «Otro tema (escribirlo)…» | [Principio]: SRP (cada sección, su temario)
+  const groups = kind === "reading" ? topicGroups(readingTopics, []) : topicGroups(activityCurated(kind, language as Language | "", level as CefrLevel | ""), catalog);
   // [done · 2026-10-28]: IGUAL que «Crear recurso» → modal «se creó con éxito» y, al pulsar Continuar, la página de DETALLE del registro (donde vive): en Borrador con Editar · Publicar · Eliminar
   // Los avisos de pasos secundarios (p. ej. vocabulario que no se pudo vincular) van en el mismo mensaje → el usuario los lee antes de continuar | `join(" ")` (ES5)
   const done = (id: string, warnings: string[], href?: string) =>
@@ -93,17 +104,49 @@ export function ActivityCreateForm({ kind, language, level, languages, listHref,
     setBusy("ai");
     setError(null);
     setNotice(null);
-    const res = await draftActivityAction(kind, ctx, { topic: draft.title, count, sourceText: useSource && s.ai.usesSource ? source?.text : undefined, meta: draft.meta });
+    const input = { topic: draft.title, sourceText: useSource && s.ai.usesSource ? source?.text : undefined, meta: draft.meta };
+    // [Tandas · 2026-11-30 · «Generando 1 de 10…» + «tarda más de 8 minutos»]: con `s.ai.batch` se pide de `batch` en `batch` → cada tanda llega antes,
+    //   se ve el avance en el spinner central y lo generado se añade al borrador aunque una tanda falle | [Patrón]: Batching + Progressive Rendering
+    if (s.ai.batch && count > s.ai.batch) return generateInBatches(s.ai.batch, input);
+    const res = await draftActivityAction(kind, ctx, { ...input, count });
     setBusy(null);
     if (!res.ok) {
       show({ ok: false, message: `No se pudo crear la actividad: ${res.message}` }); // [2026-11-11]: misma alerta que «Crear actividad» (p. ej. «Ya existe un tema con ese nombre»)
       return setError(res.message);
     }
-    if (res.result.kind === "created") return done(res.result.id, []);
+    if (res.result.kind === "created") return done(res.result.id, res.result.note ? [res.result.note] : [], res.result.href); // [2026-11-27]: Poliglota → borrador
     markOrigin("ai");
     if (!res.result.draft.entries?.length) return setError("La IA no devolvió contenido utilizable. Intenta de nuevo o cambia el tema.");
     add(res.result.draft);
     setNotice(`La IA añadió ${res.result.draft.entries.length} ${s.entryLabel.toLowerCase()}(s). Revísalos antes de guardar.${res.result.note ? ` ${res.result.note}` : ""}`);
+    // [Alerta · 2026-11-22 · diseño 3.x/17]: un aviso de la IA (p. ej. dictado con menos párrafos de los necesarios) también sale en el modal de alerta
+    if (res.result.warn && res.result.note) show({ ok: true, warn: true, title: "Revisa el texto antes de crear", message: res.result.note });
+  };
+
+  // [generateInBatches · 2026-11-30]: bucle de tandas con aviso «Generando N de M…» | enunciados repetidos entre tandas se descartan (`Set`, ES2015)
+  const generateInBatches = async (batch: number, input: { topic: string; sourceText?: string; meta: Record<string, string> }) => {
+    const seen = new Set(draft.entries.map((e) => String(e.prompt ?? "").trim().toLowerCase()));
+    let made = 0;
+    let failed: string | null = null;
+    for (let tries = 0; made < count && tries < Math.ceil(count / batch) + 1; tries++) { // +1 tanda de margen si la IA descartó ítems
+      setAiStep(`Generando ${made + 1} de ${count}…`);
+      const res = await draftActivityAction(kind, ctx, { ...input, count: Math.min(batch, count - made) });
+      if (!res.ok) { failed = res.message; break; }
+      if (res.result.kind !== "draft") break;
+      const fresh = (res.result.draft.entries ?? []).filter((e) => { const k = String(e.prompt ?? "").trim().toLowerCase(); return !seen.has(k) && Boolean(seen.add(k)); }).slice(0, count - made);
+      if (!fresh.length) continue;
+      made += fresh.length;
+      markOrigin("ai");
+      add({ entries: fresh });
+    }
+    setAiStep(null);
+    setBusy(null);
+    if (!made) {
+      const message = failed ?? "La IA no devolvió contenido utilizable. Intenta de nuevo o cambia el tema.";
+      show({ ok: false, message: `No se pudo crear la actividad: ${message}` });
+      return setError(message);
+    }
+    setNotice(`La IA añadió ${made} ${s.entryLabel.toLowerCase()}(s). Revísalos antes de guardar.${made < count ? ` Pediste ${count}: ${failed ? `una tanda falló (${failed})` : "el resto se descartó por incoherente"}; puedes generar más.` : ""}`);
   };
 
   // [onExtracted]: Extracted → mapeo del tipo (determinístico) · el texto queda disponible para la IA si no se reconocen filas
@@ -140,7 +183,8 @@ export function ActivityCreateForm({ kind, language, level, languages, listHref,
   const save = async () => {
     const found = validateDraft(kind, draft, ctx);
     setProblems(found);
-    if (found.length) return;
+    // [Alerta · 2026-11-22 · diseño 3.x/17]: lo que falta sale en el modal de alerta (y sigue marcado en el formulario)
+    if (found.length) return show({ ok: false, title: "Falta completar la actividad", message: found.join(" ") });
     setBusy("save");
     setError(null);
     const res = await createActivityAction(kind, ctx, draft);
@@ -153,12 +197,13 @@ export function ActivityCreateForm({ kind, language, level, languages, listHref,
     done(res.id, res.warnings, res.href);
   };
 
+  const metaFields = s.meta.filter((f) => fieldApplies(f, origin, draft.meta)); // [2026-11-30]: datos extra visibles (p. ej. «¿Qué practica?») | `filter` (ES5)
   const aiDisabled = !ready || !titleOk || busy !== null || (kind !== "polyglot" && !level); // La IA escribe PARA un nivel → antes, tema del catálogo o nivel elegido
   // [2026-11-16]: `full` → mismo ancho y alto (h-10) que «Escribir» en las tarjetas de inicio
   const aiButton = (label: string, full = false) => (
     <button type="button" className={`btn btn-primary ${full ? "h-10 w-full" : "w-full sm:w-auto"}`} disabled={aiDisabled} aria-busy={busy === "ai"} onClick={() => void generate()}>
       {/* [2026-11-16]: botón sin icono (el icono ya está en la cabecera de la tarjeta) */}
-      {busy === "ai" ? "Generando… (la IA puede tardar)" : label}
+      {busy === "ai" ? "Generando…" : label}
     </button>
   );
   const sourceToggle = source && s.ai.usesSource && (
@@ -173,14 +218,31 @@ export function ActivityCreateForm({ kind, language, level, languages, listHref,
     <div className="space-y-5">
       <ResultDialog {...dialog} /> {/* [Modal de resultado]: controlado por useResultDialog (spread de props) */}
       {/* ── Datos de la actividad ── */}
-      <Step n={firstStep} title={`Datos · ${s.label}`} hint={ready ? "Elige el tema de la lista (el mismo temario que Recursos) o escribe otro; también es el tema que usa la IA." : "Primero elige el idioma en el paso 2; el nivel se asigna al elegir el tema."} invalid={problems.length > 0 && !titleOk}>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="sm:col-span-2">
+      <Step n={firstStep} title={`Datos · ${s.label}`} hint={ready ? (kind === "reading" ? "Elige un tema de lectura o dictado de la lista (por género: cuento, poema, fauna…) o escribe otro; también es el tema que usa la IA." : "Elige el tema de la lista (el mismo temario que Recursos) o escribe otro; también es el tema que usa la IA.") : langField ? "Primero elige el idioma. El nivel se calcula solo analizando el texto; podrás cambiarlo al editar." : "Primero elige el idioma en el paso 2; el nivel se asigna al elegir el tema."} invalid={problems.length > 0 && !titleOk}>
+        <div className="grid items-start gap-3 sm:grid-cols-2">
+          {/* [2026-11-27 · pedido del usuario]: «Idioma» y «Tema» en UNA fila (sm: 2 columnas) → sin espacio en blanco; en móvil se apilan */}
+          {langField && <div className="min-w-0">{langField}</div>}
+          {/* [2026-11-30 · pedido del usuario «Tema y ¿Qué practica? en una sola fila»]: el tema solo ocupa las 2 columnas si no hay idioma NI otro dato a su lado */}
+          <div className={langField || metaFields.length ? "min-w-0" : "sm:col-span-2"}>
             {/* [Tema · 2026-10-27]: <select> con los temas, IGUAL que «Crear recurso» (antes un campo de texto libre) | el tema es el título de la actividad */}
-            <TopicSelect id="act-title" value={draft.title} custom={customTopic} onChange={(topic, custom) => { setCustomTopic(custom); setDraft((d) => ({ ...d, title: topic })); }} groups={groups} ready={kind === "polyglot" || Boolean(language)} language={kind === "polyglot" ? "" : (language as Language | "")} invalid={problems.length > 0 && !titleOk} level={level as CefrLevel | ""} onLevelChange={setLevel} />
+            {kind === "reading" ? (
+              // [2026-11-27 · pedido del usuario «Lectura: Idioma y Tema no alineados; cambie el select por un input»]: <input> con <datalist> (HTML nativo)
+              //   → se escribe libre y SIGUE sugiriendo los temas del catálogo (BD); misma etiqueta que «Idioma» (`mb-1`) → ambos campos a la misma altura
+              <>
+                <label htmlFor="act-title" className="mb-1 block text-xs font-semibold text-muted-foreground">
+                  Tema <span className="req" aria-hidden>*</span>
+                </label>
+                <input id="act-title" list="act-title-topics" required value={draft.title} onChange={(e) => { setCustomTopic(true); setDraft((d) => ({ ...d, title: e.target.value })); }} maxLength={160} placeholder="Ej.: El zorro y las uvas" disabled={!language} aria-invalid={(problems.length > 0 && !titleOk) || undefined} className="control w-full" autoComplete="off" />
+                <datalist id="act-title-topics">
+                  {groups.flatMap((g) => g.topics).map((t) => <option key={t} value={t} />)}
+                </datalist>
+              </>
+            ) : (
+              <TopicSelect id="act-title" value={draft.title} custom={customTopic} onChange={(topic, custom) => { setCustomTopic(custom); setDraft((d) => ({ ...d, title: topic })); }} groups={groups} ready={kind === "polyglot" || Boolean(language)} language={kind === "polyglot" ? "" : (language as Language | "")} invalid={problems.length > 0 && !titleOk} level={level as CefrLevel | ""} onLevelChange={setLevel} />
+            )}
           </div>
           {/* [2026-10-27]: los datos de derechos (licencia, titular…) solo con texto importado · los de «solo a mano» al escribir o importar */}
-          {s.meta.filter((f) => fieldApplies(f, origin, draft.meta)).map((f) => (
+          {metaFields.map((f) => (
             <FieldInput key={f.key} id={`meta-${f.key}`} field={f} value={draft.meta[f.key] ?? ""} onChange={(v) => setMeta(f.key, v)} />
           ))}
         </div>
@@ -206,8 +268,19 @@ export function ActivityCreateForm({ kind, language, level, languages, listHref,
           </div>
         ) : (
           <div className="space-y-4">
-            <DraftEditor strategy={s} meta={draft.meta} entries={draft.entries} onChange={(entries) => setDraft((d) => ({ ...d, entries }))} />
+            {/* [Un solo editor · 2026-11-22]: en Lectura/Dictado en prosa la TABLA de frases sustituye a los cuadros «Párrafo N» (antes eran dos partes con el mismo texto);
+                el poema conserva los cuadros porque cada verso va en su línea */}
+            {(kind !== "reading" || draft.meta.genre === "poem") && <DraftEditor strategy={s} meta={draft.meta} entries={draft.entries} onChange={(entries) => setDraft((d) => ({ ...d, entries }))} onRegenerate={s.regenerate ? (entry, entries) => regenerateEntryAction(kind, draft.title, draft.meta, entry, entries).then((r) => (r.ok ? r.entry : null)) : undefined} /* [2026-11-27]: «Regenerar con IA» por fila (Server Action) */ />}
             {kind === "reading" && <p className="type-meta text-muted-foreground">Longitud: <b>{wordCount(draft.entries)}</b> palabras (se calcula sola con el texto).</p>}
+            {/* [Tabla de frases · 2026-11-22 · diseño 12 editor de lectura y dictado]: por párrafo → añadir/eliminar; por frase → audio, editar y eliminar */}
+            {kind === "reading" && draft.meta.genre !== "poem" && (
+              <DraftSentencesTable
+                paragraphs={draft.entries.map((e) => String(e.text ?? ""))}
+                language={language}
+                minSentences={draft.meta.kind === "dictation" ? DICTATION_MIN_SENTENCES : undefined}
+                onChange={(ps) => setDraft((d) => ({ ...d, entries: ps.map((text, i) => withUid({ ...d.entries[i], text })) }))} // Reconstruye las filas → eliminar un párrafo sí lo quita
+              />
+            )}
             {/* [Añadir más]: mismas tres vías, compactas, debajo de la lista */}
             <div className="space-y-3 rounded-xl border border-dashed border-border p-4">
               <div className="flex flex-wrap items-end gap-3">

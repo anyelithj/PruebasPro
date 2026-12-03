@@ -24,33 +24,30 @@ function api(collections: unknown[] = [collection]) {
 }
 
 describe('MusicHubPage', () => {
-  it('estudiante: colecciones, canciones con licencia y sin acciones de docente', async () => {
+  // [2026-11-25]: el bloque «Colecciones» se quitó de esta vista (pedido del usuario) → canciones con licencia, paginador y sin acciones de docente
+  it('estudiante: canciones con licencia, sin colecciones ni acciones de docente', async () => {
     api();
     const { el } = await render(MusicHubPage, providers('USER'));
-    expect(el.textContent).toContain('Canciones infantiles');
+    expect(el.textContent).not.toContain('Canciones infantiles');
     expect(el.textContent).toContain('Licencia: Creative Commons · Aula de Idiomas');
-    expect(el.querySelector('a[href="/musica/coleccion/c1"]')).not.toBeNull();
+    expect(el.textContent).toContain('canciones registradas');
     expect(el.querySelector('a[href="/musica/subir"]')).toBeNull();
     expect(el.textContent).not.toContain('Pendientes de revisión');
   });
 
-  // [2026-10-26]: subir, revisar y publicar canciones → Gestión → Actividades (tabla) · aquí solo escuchar y crear colecciones
-  it('ADMIN: crea colecciones; subir y la cola de revisión viven en Gestión', async () => {
+  // [2026-11-25]: «Nueva colección» se quitó de esta vista (pedido del usuario) → colecciones, subir y revisar viven en Gestión → Actividades
+  it('ADMIN: sin «Nueva colección»; crear, subir y la cola de revisión viven en Gestión', async () => {
     api();
     const { el } = await render(MusicHubPage, providers('ADMIN'));
-    expect(getByRole(el, 'button', '＋ Nueva colección')).toBeTruthy();
+    expect(el.textContent).not.toContain('Nueva colección');
     expect(el.querySelector('a[href="/musica/subir"]')).toBeNull();
     expect(el.textContent).not.toContain('Pendientes de revisión');
   });
 
-  it('sin colecciones → mensaje; error → alerta', async () => {
-    api([]);
-    const { el } = await render(MusicHubPage, providers('USER'));
-    expect(el.textContent).toContain('Aún no hay colecciones');
-  });
+
 
   it('error del backend → alerta', async () => {
-    server.use(http.get(`${API}/music/collections`, () => HttpResponse.json({ message: 'Caído' }, { status: 500 })), http.get(`${API}/music/songs`, () => HttpResponse.json(envelope([]))));
+    server.use(http.get(`${API}/music/songs`, () => HttpResponse.json({ message: 'Caído' }, { status: 500 })));
     const { el } = await render(MusicHubPage, providers('USER'));
     expect(getByRole(el, 'alert')).toBeTruthy();
   });

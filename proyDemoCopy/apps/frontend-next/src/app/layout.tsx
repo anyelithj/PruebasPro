@@ -76,6 +76,8 @@ export default function RootLayout({
       <head>
         {/* [Anti-parpadeo de tema]: script bloqueante mínimo que aplica la clase guardada antes del primer pintado | [Patrón]: Blocking Inline Script | contenido 100% estático (sin datos del usuario) → sin riesgo de XSS */}
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+        {/* [Modo incrustado · 2026-11-18]: dentro del modal «Editar» (iframe) marca <html data-embed> antes de pintar → globals.css oculta menú y barra superior | `window.self !== window.top` (DOM): la página vive en un iframe | `history.back` → avisa al modal (postMessage) en vez de retroceder la página de fondo (el historial del iframe es compartido) | texto estático → sin XSS */}
+        <script dangerouslySetInnerHTML={{ __html: "if(window.self!==window.top){document.documentElement.setAttribute('data-embed','');history.back=function(){parent.postMessage('aula:edit-close',location.origin)}}" }} />
       </head>
       <body className="min-h-full flex flex-col">
         {/* [Skip-to-content]: enlace accesibilidad teclado | [WCAG 2.4.1] */}

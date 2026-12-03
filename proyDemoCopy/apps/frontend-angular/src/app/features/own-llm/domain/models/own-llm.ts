@@ -5,14 +5,18 @@ import { CEFR_LEVELS, LANGUAGES } from '@aula/shared-schemas';
 export const LEVELS = CEFR_LEVELS; // A1–C2 (packages/shared-schemas); FastAPI es la fuente de verdad del alcance (/scope)
 export const WRITING_LANGUAGES = LANGUAGES; // Los 7 idiomas de la plataforma (el modelo propio cubre inglés; el resto, el modelo base)
 export type WritingLanguage = (typeof WRITING_LANGUAGES)[number];
-export const MAX_TEXT = 2000; // Igual que el DTO de NestJS (MaxLength 2000)
+// [2026-11-24 · textos largos y archivos]: el editor admite 20 000 caracteres; cada PETICIÓN sigue ≤ 2000 (DTO de NestJS y FastAPI) → `chunkText` reparte el texto
+export const MAX_TEXT = 20_000;
+export const MAX_REQUEST = 2000; // Igual que el DTO de NestJS (MaxLength 2000)
+// [CHUNK_TARGET]: tamaño objetivo de cada trozo | ponytail: en CPU el modelo tarda ~90 s con 440 caracteres y el límite por modelo es 120 s → trozos de ~400; subir con GPU
+export const CHUNK_TARGET = 400;
 // [Detectar idioma · 2026-10-27]: opción por defecto (como GrammarMama) → FastAPI detecta el idioma y lo devuelve en `detected_language`
 export const AUTO = 'auto' as const;
 export type WritingLanguageOrAuto = WritingLanguage | typeof AUTO;
 
 // [Entrada]: validada antes de llamar a la API (Fail Fast) — NestJS y FastAPI vuelven a validar
 export const WritingInputSchema = z.object({
-  text: z.string().trim().min(3).max(MAX_TEXT),
+  text: z.string().trim().min(3).max(MAX_REQUEST),
   language: z.enum([...WRITING_LANGUAGES, AUTO]), // `[...tupla, 'auto']`: los 7 idiomas + «Detectar idioma»
   level: z.enum(LEVELS),
   context: z.string().max(400).optional(), // [2026-11-11]: pregunta del avatar a la que responde (diálogos)
@@ -77,6 +81,100 @@ export function segmentText(text: string, findings: readonly ErrorFinding[]): Te
   }
   if (cursor < text.length) out.push({ text: text.slice(cursor), finding: null });
   return out;
+}
+
+// ───────────────────────── [Textos largos · 2026-11-24] ─────────────────────────
+// [Bug]: un texto de ~1000 caracteres agotaba los 120 s del modelo en CPU → 503 «El corrector no está disponible» (y un archivo adjunto nunca se podía corregir)
+// [Solución]: se corrige por TROZOS de frases completas (cada uno cabe en el tiempo del modelo) y se unen las respuestas desplazando las posiciones
+// [Patrón]: Splitter + Aggregator (Scatter-Gather secuencial) | [Paradigma]: Funcional (puras, sin Angular) → se prueban aparte
+
+export interface TextChunk {
+  readonly text: string; // Trozo tal cual (sin recortar → las posiciones cuadran)
+  readonly offset: number; // Dónde empieza dentro del texto completo
+}
+
+// [chunkText]: frases completas (fin en . ! ? … o salto de párrafo) agrupadas hasta ~`target` caracteres; una frase enorme se parte por espacios (≤ MAX_REQUEST)
+// `matchAll` (ES2020) con `[^]*?` (cualquier carácter, perezoso): cada frase con su espacio final → al unir los trozos se recupera el texto exacto
+export function chunkText(text: string, target = CHUNK_TARGET): TextChunk[] {
+  const sentences = [...text.matchAll(/[^]*?(?:[.!?…]+["'»”)\]]*\s+|\n\s*\n|$)/g)].map((m) => m[0]).filter(Boolean);
+  // Frase más larga que una petición → cortes de ≤ MAX_REQUEST − 1 caracteres que acaban en espacio (o al final)
+  const pieces = sentences.flatMap((s) => (s.length <= MAX_REQUEST ? [s] : s.match(new RegExp(`[^]{1,${MAX_REQUEST - 1}}(?:\\s|$)`, 'g')) ?? [s]));
+  const out: TextChunk[] = [];
+  let offset = 0;
+  for (const piece of pieces) {
+    const last = out.at(-1);
+    if (last && last.text.length + piece.length <= target) out[out.length - 1] = { text: last.text + piece, offset: last.offset };
+    else out.push({ text: piece, offset });
+    offset += piece.length;
+  }
+  return out.filter((c) => c.text.trim()); // Trozos solo con espacios no se envían
+}
+
+// [mergeCorrections]: une las correcciones de los trozos → una sola WritingCorrection sobre el texto completo
+// `null` en un trozo = no se pudo corregir → ese trozo queda como estaba (Fail Soft: el resto del texto sí se corrige)
+export function mergeCorrections(text: string, chunks: readonly TextChunk[], results: readonly (WritingCorrection | null)[]): WritingCorrection | null {
+  const ok = results.filter((r): r is WritingCorrection => r !== null);
+  if (!ok.length) return null;
+  let corrected = '';
+  let cursor = 0;
+  const findings: ErrorFinding[] = [];
+  chunks.forEach((c, i) => {
+    const r = results[i];
+    corrected += text.slice(cursor, c.offset) + (r ? r.corrected_text.trim() + (c.text.match(/\s*$/)?.[0] ?? '') : c.text); // Conserva el espacio/párrafo que separaba el trozo
+    cursor = c.offset + c.text.length;
+    // Posiciones del trozo → posiciones del texto completo (null se queda null)
+    for (const f of r?.findings ?? []) findings.push({ ...f, start: f.start === null ? null : f.start + c.offset, end: f.end === null ? null : f.end + c.offset });
+  });
+  corrected += text.slice(cursor);
+  const failed = results.length - ok.length;
+  return {
+    ...ok[0]!,
+    findings,
+    corrected_text: corrected,
+    explanation_es: ok.map((r) => r.explanation_es).filter(Boolean).join(' '),
+    latency_ms: ok.reduce((n, r) => n + r.latency_ms, 0),
+    fallback_used: ok.some((r) => r.fallback_used),
+    flags: [...new Set(ok.flatMap((r) => r.flags)), ...(failed ? [`partial:${failed}`] : [])], // `partial:N` → la página avisa de N trozos sin corregir
+  };
+}
+
+// ───────────────────────── [Análisis de calidad · 2026-11-24 · diseño 41 «Calidad C1 Académica»] ─────────────────────────
+// Cuatro dimensiones a partir de los hallazgos REALES de la corrección + riqueza léxica (índice de Guiraud = palabras distintas / √palabras) | nada inventado
+// [Patrón]: Lookup Table (grupo → tipos) + Value Object | [Paradigma]: Funcional (pura) → se prueba sin Angular
+export const QUALITY_GROUPS = {
+  spelling: ['spelling', 'capitalization', 'transcription'], // Ortografía & Grafías
+  grammar: ['grammar', 'article', 'word_order'], // Gramática & Concordancia
+  register: ['vocabulary', 'style', 'punctuation'], // Colocaciones, registro y puntuación
+} as const satisfies Record<string, readonly ErrorType[]>;
+export type QualityGroup = keyof typeof QUALITY_GROUPS;
+
+export interface QualityRow {
+  readonly key: QualityGroup | 'lexicon';
+  readonly pct: number; // 0–100
+  readonly n: number; // Hallazgos del grupo (léxico: 0)
+}
+export interface QualityReport {
+  readonly rows: readonly QualityRow[];
+  readonly guiraud: number; // Índice de Guiraud con un decimal
+}
+
+// [guiraudIndex]: palabras distintas (minúsculas, solo letras) / √palabras | `\p{L}` (regex Unicode, ES2018): letras de cualquier idioma
+export function guiraudIndex(text: string): number {
+  const tokens = text.toLowerCase().match(/[\p{L}'’-]+/gu) ?? [];
+  return tokens.length ? Math.round((new Set(tokens).size / Math.sqrt(tokens.length)) * 10) / 10 : 0;
+}
+
+// [qualityReport]: % por grupo = 100 − (hallazgos del grupo / palabras) · léxico = Guiraud / 10 (ponytail: escala lineal; ~10 ya es muy alta en textos académicos de 150–400 palabras)
+export function qualityReport(text: string, findings: readonly ErrorFinding[]): QualityReport {
+  const words = countWords(text);
+  const pctOf = (n: number) => (words ? Math.max(0, Math.round(100 * (1 - n / words))) : 100);
+  const rows: QualityRow[] = (Object.keys(QUALITY_GROUPS) as QualityGroup[]).map((key) => {
+    const types: readonly ErrorType[] = QUALITY_GROUPS[key];
+    const n = findings.filter((f) => types.includes(f.type)).length;
+    return { key, n, pct: pctOf(n) };
+  });
+  const guiraud = guiraudIndex(text);
+  return { rows: [...rows, { key: 'lexicon', n: 0, pct: Math.min(100, Math.round(guiraud * 10)) }], guiraud };
 }
 
 // [countWords]: palabras separadas por espacios (contador del editor)
@@ -175,4 +273,21 @@ export interface CorrectorInput {
   tema?: string;
   tipo_de_texto?: 'frase' | 'titulo' | 'expresion';
   origen?: 'voz' | 'escrito';
+}
+
+// [quoteParts · 2026-11-24 · pedido del usuario]: en la explicación de una sugerencia, lo que va entre comillas se colorea —
+// la forma ERRÓNEA en rojo/vinotinto y la CORRECTA en azul | regla: igual a `original` → 'wrong'; igual a `correction` → 'right';
+// si no coincide, lo citado tras «en lugar de / instead of / no» es el error y lo demás la forma correcta | Función pura (testeada)
+// `split` con grupo de captura (JS): las citas quedan en los índices impares | comillas '…' "…" «…» “…” ‘…’
+export type QuoteTone = 'wrong' | 'right' | null;
+export function quoteParts(text: string, wrong: string, right: string): { text: string; tone: QuoteTone }[] {
+  const norm = (s: string) => s.trim().toLowerCase();
+  return text.split(/(['"«“‘][^'"«»“”‘’]+['"»”’])/u).filter(Boolean).map((part, i, all) => {
+    if (!/^['"«“‘].+['"»”’]$/u.test(part)) return { text: part, tone: null };
+    const inner = norm(part.slice(1, -1));
+    if (inner === norm(wrong)) return { text: part, tone: 'wrong' };
+    if (inner === norm(right)) return { text: part, tone: 'right' };
+    const before = all[i - 1] ?? '';
+    return { text: part, tone: /(en lugar de|instead of|\bno\b|incorrect[oa]?|error)\s*$/i.test(before) ? 'wrong' : 'right' };
+  });
 }

@@ -1,8 +1,7 @@
-import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { SpeechSynthesisService } from '@core/audio/speech-synthesis.service';
 import { I18nService, type Dict } from '@core/i18n/i18n.service';
 import { BadgeComponent } from '@shared/ui/atoms/badge/badge.component';
-import { ButtonComponent } from '@shared/ui/atoms/button/button.component';
 import { IpaLabelComponent } from '@shared/ui/atoms/ipa-label/ipa-label.component';
 import { AccentSwitchComponent } from '@shared/ui/molecules/accent-switch/accent-switch.component';
 import { PronunciationButtonComponent } from '@shared/ui/molecules/pronunciation-button/pronunciation-button.component';
@@ -14,7 +13,6 @@ import type { Lookup } from '../../domain/models/vocabulary';
   selector: 'aula-translation-card',
   imports: [
     BadgeComponent,
-    ButtonComponent,
     IpaLabelComponent,
     AccentSwitchComponent,
     PronunciationButtonComponent,
@@ -91,16 +89,7 @@ import type { Lookup } from '../../domain/models/vocabulary';
             <aula-badge tone="info">{{ tx.cached }}</aula-badge>
           }
         </p>
-        <button
-          aulaButton
-          variant="outline"
-          size="sm"
-          type="button"
-          [loading]="saving()"
-          (click)="save.emit(lookup())"
-        >
-          {{ tx.saveToBank }}
-        </button>
+        <!-- [2026-11-22]: sin «Guardar en mi vocabulario» (pedido del usuario) → el banco se gestiona en /vocabulario -->
       </footer>
     </article>
   `,
@@ -110,8 +99,6 @@ export class TranslationCardComponent {
   protected readonly speech = inject(SpeechSynthesisService);
   readonly t = input.required<Dict['vocabulary']>();
   readonly lookup = input.required<Lookup>();
-  readonly saving = input(false);
-  readonly save = output<Lookup>();
 
   protected readonly lang = computed(() => this.lookup().language);
   // `model === 'unavailable'` o traducción vacía → la IA no respondió (el IPA sí es válido)

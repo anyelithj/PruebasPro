@@ -87,6 +87,12 @@ export interface CorrectorResult {
   latencia_ms: number;
 }
 
+// [LevelEstimate · 2026-11-25]: lo que usa la UI del clasificador (nivel estimado + confianza 0–1)
+export interface LevelEstimate {
+  level: string;
+  confidence: number;
+}
+
 @Injectable()
 export class OwnLlmClientService {
   private readonly logger = new Logger(OwnLlmClientService.name);
@@ -106,7 +112,7 @@ export class OwnLlmClientService {
       const res = await firstValueFrom(
         this.http.request<T>({
           method,
-          url: `${this.baseUrl}${path}`,
+          url: path.startsWith('http') ? path : `${this.baseUrl}${path}`, // [2026-11-25]: URL absoluta → otro módulo de FastAPI (clasificador de nivel)
           data: body,
           timeout,
           headers: { Authorization: `Bearer ${token}` },
@@ -138,6 +144,15 @@ export class OwnLlmClientService {
     token: string,
   ): Promise<CorrectorResult> {
     return this.call('post', '/corrector', token, input, 150_000);
+  }
+
+  // [estimateLevel · 2026-11-25 · pedido del usuario «el select Nivel MCER cambia solo según el texto»]: FastAPI /level-classifier/classify en modo `quick`
+  // (indicadores deterministas, ms; sin LLM) → Corrector y Tutor ajustan el selector mientras se escribe | [Principio]: DRY (mismo clasificador de Diálogos · RF-126)
+  estimateLevel(
+    input: { text: string; language: string },
+    token: string,
+  ): Promise<LevelEstimate> {
+    return this.call('post', this.baseUrl.replace(/\/own-llm$/, '/level-classifier/classify'), token, { ...input, quick: true }, 10_000);
   }
 
   scope(token: string): Promise<WritingScope> {

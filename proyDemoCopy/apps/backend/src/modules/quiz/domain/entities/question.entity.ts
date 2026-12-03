@@ -17,7 +17,23 @@ export enum QuestionType {
   MULTIPLE_CHOICE = 'multiple_choice',
   TRUE_FALSE = 'true_false',
   OPEN_ANSWER = 'open_answer',
+  // [2026-11-27 · «evaluar las 4 destrezas en el examen»]: Reading/Use of English → completar el espacio · Listening → audio + pregunta y dictado · Speaking → decir la frase
+  FILL_BLANK = 'fill_blank', // Enunciado con «___»; la respuesta admite variantes separadas por «|»
+  LISTENING = 'listening', // Se escucha `audioText` (voz del navegador) y se responde la pregunta
+  DICTATION = 'dictation', // Se escucha `audioText` y se escribe tal cual
+  SPEAKING = 'speaking', // Se lee/dice `audioText` en voz alta; el reconocimiento de voz lo transcribe
 }
+
+// [SKILL_OF · 2026-11-27]: destreza que mide cada tipo (desglose Reading · Listening · Speaking · Writing) | [Patrón]: Lookup Table | [Principio]: SSOT
+export const SKILL_OF: Readonly<Record<QuestionType, 'reading' | 'listening' | 'speaking' | 'writing'>> = {
+  [QuestionType.MULTIPLE_CHOICE]: 'reading',
+  [QuestionType.TRUE_FALSE]: 'reading',
+  [QuestionType.FILL_BLANK]: 'reading',
+  [QuestionType.OPEN_ANSWER]: 'writing',
+  [QuestionType.LISTENING]: 'listening',
+  [QuestionType.DICTATION]: 'listening',
+  [QuestionType.SPEAKING]: 'speaking',
+};
 
 @Entity({ name: 'questions' })
 @Index(['quizId'])
@@ -65,6 +81,10 @@ export class Question {
   // [Tiempo límite override]: si null, usa Quiz.timePerQuestionSeconds
   @Column({ type: 'int', nullable: true, name: 'time_limit_seconds' })
   timeLimitSeconds?: number;
+
+  // [2026-11-27]: texto que se ESCUCHA (listening/dictado, voz del navegador) o que se DICE (speaking) · null en el resto
+  @Column({ type: 'text', nullable: true, name: 'audio_text' })
+  audioText?: string | null;
 
   // [Explicación]: razón académica por la cual la respuesta es correcta | [Principio]: SRP
   @Column({ type: 'text', nullable: true })

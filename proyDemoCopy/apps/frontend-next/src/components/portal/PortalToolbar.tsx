@@ -1,5 +1,5 @@
 "use client"; // [Next.js]: Client Component → selección de tema/idioma
-import { ChevronDown, Check, Search } from "lucide-react"; // [lucide-react]: iconos SVG tree-shakeables
+import { ChevronDown, Check, Moon, Search, Sun } from "lucide-react"; // [lucide-react]: iconos SVG tree-shakeables
 import { cn } from "@/lib/utils";
 import { THEMES, THEME_META, type ThemeKey } from "@aula/ui-tokens/tailwind-preset";
 import { LOCALES, type Locale } from "@aula/shared-i18n";
@@ -112,6 +112,25 @@ export function ThemeMenu({ themes = THEMES }: { themes?: ReadonlyArray<ThemeKey
         />
       )}
     </Dropdown>
+  );
+}
+
+// [ThemeToggle · 2026-11-20]: botón de las páginas públicas que alterna Claro ↔ Oscuro (icono ☀/☾ en vez del menú) | el nombre accesible dice a qué tema cambia | [Patrón]: Toggle | [Principio]: KISS
+export function ThemeToggle() {
+  const { t, theme, setTheme } = usePreferences();
+  const next: ThemeKey = theme === "dark" ? "light" : "dark";
+  const Icon = theme === "dark" ? Sun : Moon; // Muestra el tema al que se pasa
+  const label = `${t.toolbar.changeTheme}: ${t.toolbar.themesShort[next]}`;
+  return (
+    <button
+      type="button"
+      onClick={() => setTheme(next)}
+      aria-label={label}
+      title={label}
+      className="grid size-9 place-items-center rounded-lg border border-border text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <Icon className="size-4" aria-hidden />
+    </button>
   );
 }
 

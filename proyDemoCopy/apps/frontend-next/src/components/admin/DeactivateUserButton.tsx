@@ -2,6 +2,8 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "@/components/shared/Toaster";
+import { UserCheck, UserX } from "lucide-react"; // [2026-11-18]: iconos de desactivar / habilitar (modo `icon`)
+import { Tip } from "@/components/ui/tooltip"; // [2026-11-18]: tooltip al pasar el ratón o enfocar
 import {
   Dialog,
   DialogContent,
@@ -16,9 +18,10 @@ export interface DeactivateUserButtonProps {
   userId: string;
   userName: string;
   isActive: boolean;
+  icon?: boolean; // [2026-11-18]: botón cuadrado solo con icono + tooltip (tabla de Gestión → Usuarios) · sin él, texto visible (ficha del usuario)
 }
 
-export function DeactivateUserButton({ userId, userName, isActive }: DeactivateUserButtonProps) {
+export function DeactivateUserButton({ userId, userName, isActive, icon = false }: DeactivateUserButtonProps) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -56,23 +59,31 @@ export function DeactivateUserButton({ userId, userName, isActive }: DeactivateU
     }
   };
 
+  // [Botón]: constante → el mismo nodo sirve con o sin tooltip | [Principio]: DRY
+  const Icon = isActive ? UserX : UserCheck; // Componente elegido según el estado (desactivar / habilitar)
+  const button = (
+    <button
+      type="button"
+      onClick={() => {
+        setError(null);
+        setConfirmOpen(true);
+      }}
+      disabled={busy}
+      aria-label={icon ? `${actionLabel}: ${userName}` : undefined} // Solo icono → el nombre accesible incluye el usuario
+      aria-haspopup="dialog"
+      className={
+        (isActive
+          ? "btn btn-sm border border-tone-danger-line bg-card text-tone-danger hover:bg-tone-danger-soft"
+          : "btn btn-sm border border-tone-brand-line bg-card text-tone-brand hover:bg-tone-brand-soft") + (icon ? " size-8 px-0!" : "")
+      }
+    >
+      {icon ? <Icon aria-hidden className="size-4" /> : actionLabel}
+    </button>
+  );
+
   return (
     <div className="flex flex-col gap-1">
-      <button
-        type="button"
-        onClick={() => {
-          setError(null);
-          setConfirmOpen(true);
-        }}
-        disabled={busy}
-        className={
-          isActive
-            ? "btn btn-sm border border-tone-danger-line bg-card text-tone-danger hover:bg-tone-danger-soft"
-            : "btn btn-sm border border-tone-brand-line bg-card text-tone-brand hover:bg-tone-brand-soft"
-        }
-      >
-        {isActive ? "Desactivar" : "Habilitar"}
-      </button>
+      {icon ? <Tip label={actionLabel}>{button}</Tip> : button} {/* `?:` (JS): tooltip solo en modo icono */}
       {error && <span className="text-[10px] text-destructive">{error}</span>}
 
       {/* [Modal confirmación]: reemplaza la alerta nativa del navegador | [Patrón]: Confirm Dialog */}

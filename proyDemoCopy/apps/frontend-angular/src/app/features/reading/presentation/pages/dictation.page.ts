@@ -14,6 +14,8 @@ import { CardPageTemplate } from '@shared/ui/templates/card-page.template';
 import { ReadingViewsComponent } from '../components/reading-views.component'; // [2026-11-16]: pills Lecturas · Dictado · Libros clásicos
 import { ReadingFacade } from '../../application/reading.facade';
 import { diffWords, dictationScore, type DiffToken } from '../../domain/models/dictation';
+import { IpaTextElement } from '@features/vocabulary/presentation/components/ipa-text.element'; // [2026-11-22]: IPA/traducción en vivo si la frase aún no las tiene guardadas
+import { IPA_TEXT_PROVIDERS } from '@features/vocabulary/ipa-text.providers';
 // [DictationPage · Presentación · Lectura → Dictado · 2026-11-16]: /lectura/dictado — se elige una lectura publicada, se ESCUCHA cada frase (voz del navegador) y se escribe
 // Al comprobar: (1) comparación palabra por palabra con la frase dictada (bien · mal escrita · falta · sobra) y (2) feedback del MISMO corrector único que puntúa los turnos
 // de Diálogos y usa el Corrector de ortografía (POST /ai/own-llm/corrections · Anexo A) · al final, resumen con todas las correcciones
@@ -29,6 +31,8 @@ interface DictationResult {
   correction: CorrectorResult | null; // null = el corrector no respondió (queda la comparación)
 }
 
+const DIFF_KINDS: readonly DiffToken['kind'][] = ['ok', 'wrong', 'missing', 'extra']; // Orden de la leyenda
+
 const TOKEN_CLS: Record<DiffToken['kind'], string> = {
   ok: 'text-tone-success',
   wrong: 'rounded bg-tone-danger-soft px-0.5 text-tone-danger line-through decoration-2',
@@ -38,8 +42,8 @@ const TOKEN_CLS: Record<DiffToken['kind'], string> = {
 
 @Component({
   selector: 'aula-dictation-page',
-  imports: [CardPageTemplate, ReturnLinkComponent, ReadingViewsComponent, FilterPanelComponent, SpinnerComponent, IconComponent, CorrectionErrorsComponent],
-  providers: [{ provide: OwnLlmRepository, useClass: OwnLlmHttpRepository }], // Mismo corrector que Diálogos (sin cargar la ruta /redaccion)
+  imports: [CardPageTemplate, ReturnLinkComponent, ReadingViewsComponent, FilterPanelComponent, SpinnerComponent, IconComponent, CorrectionErrorsComponent, IpaTextElement],
+  providers: [{ provide: OwnLlmRepository, useClass: OwnLlmHttpRepository }, ...IPA_TEXT_PROVIDERS], // Mismo corrector que Diálogos (sin cargar la ruta /redaccion)
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @let tx = i18n.t().dictation;
@@ -96,21 +100,65 @@ const TOKEN_CLS: Record<DiffToken['kind'], string> = {
 
           @if (current(); as c) {
             <div aria-live="polite" class="space-y-3 rounded-xl border border-border bg-card p-3">
-              <p class="flex flex-wrap items-center gap-2">
-                <span class="badge" [class]="c.score >= 80 ? 'bg-tone-success-soft text-tone-success' : 'bg-tone-warning-soft text-tone-warning'">{{ i18n.fmt(tx.score, { n: c.score }) }}</span>
-                <span class="type-meta text-muted-foreground">{{ tx.legend }}</span>
-              </p>
-              <p [attr.lang]="lang" class="text-lg leading-relaxed">
+              <!-- [Puntuación · 2026-11-22]: MISMO estilo que el Corrector de ortografía → anillo con el % + leyenda con el conteo de cada marca (texto, no solo color) -->
+              <div class="flex flex-wrap items-center gap-4">
+                <div class="grid size-20 shrink-0 place-items-center rounded-full" [style.background]="'conic-gradient(var(--primary) ' + c.score + '%, var(--muted) 0)'" role="img" [attr.aria-label]="i18n.fmt(tx.score, { n: c.score })">
+                  <span class="grid size-16 place-items-center rounded-full bg-card text-xl font-extrabold tabular-nums" [class.text-tone-success]="c.score >= 80" [class.text-tone-warning]="c.score < 80">{{ c.score }}%</span>
+                </div>
+                <div class="min-w-0 flex-1 space-y-1.5">
+                  <p class="font-semibold">{{ i18n.fmt(tx.score, { n: c.score }) }}</p>
+                  <ul class="flex flex-wrap gap-1.5" [attr.aria-label]="tx.legend">
+                    @for (k of kinds; track k) {
+                      @if (counts()[k]) {
+                        <li class="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-[11px] font-semibold"><span [class]="cls[k]">{{ tx.kinds[k] }}</span> · {{ counts()[k] }}</li>
+                      }
+                    }
+                  </ul>
+                  <p class="type-meta text-muted-foreground">{{ tx.legend }}</p>
+                </div>
+              </div>
+              <!-- [Palabra a palabra · 2026-11-22 · como el Corrector]: cada palabra en su caja; las mal escritas muestran «escrita → correcta» -->
+              <ul [attr.lang]="lang" class="flex flex-wrap gap-1.5 text-base" [attr.aria-label]="tx.legend">
                 @for (t of c.tokens; track $index) {
-                  <span [class]="cls[t.kind]" [title]="tx.kinds[t.kind]">{{ t.text }}</span>
-                  @if (t.kind === 'wrong') {
-                    <span class="text-tone-success"> ({{ t.expected }})</span>
-                  }
-                  <span class="sr-only"> · {{ tx.kinds[t.kind] }}</span>
-                  {{ ' ' }}
+                  <li class="inline-flex items-center gap-1 rounded-lg border border-border bg-card px-2 py-1" [title]="tx.kinds[t.kind]">
+                    <span [class]="cls[t.kind]">{{ t.text }}</span>
+                    @if (t.kind === 'wrong') {
+                      <aula-icon name="arrow-right" [size]="12" />
+                      <b class="rounded bg-tone-brand-soft px-1 text-tone-brand">{{ t.expected }}</b>
+                    }
+                    <span class="sr-only"> · {{ tx.kinds[t.kind] }}</span>
+                  </li>
                 }
-              </p>
-              <p class="type-meta"><b>{{ tx.original }}:</b> <span [attr.lang]="lang">{{ c.sentence }}</span></p>
+              </ul>
+              <!-- [Frase dictada · 2026-11-22]: texto + pronunciación (IPA UK/US guardada en la BD con la lectura) + traducción + escuchar de nuevo -->
+              @if (row(); as r) {
+                <div class="space-y-1.5 rounded-xl border border-border bg-muted/40 p-3">
+                  <p class="flex flex-wrap items-center gap-2">
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{{ tx.original }}</span>
+                    <button type="button" class="btn btn-ghost btn-sm" [attr.aria-label]="tx.listen" [title]="tx.listen" (click)="listen(0.85)"><aula-icon name="volume-2" /></button>
+                  </p>
+                  <p class="font-semibold" [attr.lang]="lang">{{ r.text }}</p>
+                  @if (r.ipa) {
+                    <p class="font-mono text-sm text-tone-brand" [attr.lang]="lang + '-fonipa'">
+                      /{{ r.ipa }}/
+                      @if (r.ipaUs && r.ipaUs !== r.ipa) {
+                        <span class="ml-2 text-muted-foreground">US /{{ r.ipaUs }}/</span>
+                      }
+                    </p>
+                    @if (r.translation) {
+                      <p class="text-sm text-muted-foreground" lang="es">{{ r.translation }}</p>
+                    }
+                  } @else {
+                    <!-- [Fallback · 2026-11-22]: frase aún sin IPA guardada → consulta en vivo (misma caché que Recursos y el Traductor) con UK/US y traducción -->
+                    <div class="font-mono text-sm">
+                      <aula-ipa-text-element [text]="r.text" [language]="lang" ipaOnly="true" [withTranslation]="r.translation ? 'false' : 'true'" [withSwitch]="lang === 'en'" />
+                    </div>
+                    @if (r.translation) {
+                      <p class="text-sm text-muted-foreground" lang="es">{{ r.translation }}</p>
+                    }
+                  }
+                </div>
+              }
               @if (checking()) {
                 <aula-spinner [label]="tx.checking" />
               } @else if (c.correction; as k) {
@@ -183,7 +231,15 @@ export default class DictationPage {
   protected readonly results = signal<DictationResult[]>([]);
   protected readonly finished = signal(false);
 
-  protected readonly sentences = computed(() => (this.reading.text.data()?.sentences ?? []).map((s) => s.text).filter((t) => t.trim()));
+  // [rows · 2026-11-22]: frases completas de la BD (texto, IPA UK/US y traducción) · `sentences` sigue siendo solo el texto (comparación y voz)
+  private readonly rows = computed(() => (this.reading.text.data()?.sentences ?? []).filter((s) => s.text.trim()));
+  protected readonly sentences = computed(() => this.rows().map((s) => s.text));
+  protected readonly row = computed(() => this.rows()[this.index()] ?? null);
+  protected readonly kinds = DIFF_KINDS;
+  // [counts]: cuántas palabras de cada marca tiene la comprobación actual | `reduce` (ES5) → objeto { ok, wrong, missing, extra }
+  protected readonly counts = computed(() =>
+    (this.current()?.tokens ?? []).reduce((acc, t) => ({ ...acc, [t.kind]: acc[t.kind] + 1 }), { ok: 0, wrong: 0, missing: 0, extra: 0 } as Record<DiffToken['kind'], number>),
+  );
   protected readonly average = computed(() => {
     const r = this.results();
     return r.length ? Math.round(r.reduce((a, x) => a + x.score, 0) / r.length) : 0;

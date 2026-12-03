@@ -3,7 +3,7 @@
 // → antes cada loading.tsx tenía su propio div: sin ancho/alto propio el spinner quedaba pegado a una esquina o muy abajo (min-h-screen dentro del <main>)
 // [Patrón]: Presentational Component (RSC, sin JS en el cliente) | [Principio]: DRY + SRP | [A11y]: role="status" + aria-live → el lector anuncia «Cargando…»
 // [2026-11-16]: texto VISIBLE bajo el círculo y mismo mensaje en toda la app (crear, editar, eliminar, cargar, listar) | espejo exacto: SpinnerComponent de Angular
-export const LOADING_LABEL = "Cargando… puede tardar unos minutos";
+export const LOADING_LABEL = "Cargando…";
 
 export function LoadingSpinner({ label = LOADING_LABEL, className = "min-h-[60vh]" }: { label?: string; className?: string }) {
   return (

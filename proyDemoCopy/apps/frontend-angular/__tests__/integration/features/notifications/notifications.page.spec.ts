@@ -44,4 +44,26 @@ describe('NotificationsPage', () => {
     expect(getByRole(el, 'alert').textContent).toContain('Sin servicio');
     getByRole(el, 'button', 'Reintentar');
   });
+
+  // [RF-152]: eliminar, filtro y aviso del ADMIN
+  it('eliminar quita el aviso de la lista', async () => {
+    const { fixture, el } = await render(NotificationsPage, NOTIFICATIONS_PROVIDERS);
+    getByRole(el, 'button', 'Eliminar «Hola»').click();
+    await settle(fixture);
+    expect(el.textContent).toContain('No tienes notificaciones');
+  });
+
+  it('la pestaña «No leídas» pide filter=unread', async () => {
+    let url = '';
+    server.use(http.get(`${API}/notifications/me`, ({ request }) => ((url = request.url), HttpResponse.json(envelope({ items: [], unread: 0, total: 0, page: 1, limit: 20 })))));
+    const { fixture, el } = await render(NotificationsPage, NOTIFICATIONS_PROVIDERS);
+    getByRole(el, 'button', 'No leídas').click();
+    await settle(fixture);
+    expect(url).toContain('filter=unread');
+  });
+
+  it('el ADMIN ve el acceso «Crear notificación»', async () => {
+    const { el } = await render(NotificationsPage, NOTIFICATIONS_PROVIDERS);
+    getByRole(el, 'link', 'Crear notificación');
+  });
 });

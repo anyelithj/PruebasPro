@@ -20,7 +20,9 @@ import {
 import { CefrLevel } from '../../../../shared/domain/cefr-level.vo';
 import { Language } from '../../../../shared/domain/language.vo';
 import {
+  SONG_GENRES,
   SONG_STATUSES,
+  type SongGenre,
   type SongStatus,
 } from '../../domain/entities/song.entity';
 import {
@@ -42,6 +44,7 @@ export class CreateSongBody {
   @IsOptional() @IsString() @MaxLength(160) artist?: string;
   @IsEnum(Language) language!: Language;
   @IsOptional() @IsEnum(CefrLevel) level?: CefrLevel; // [2026-11-16 · RF-148]: sin nivel → se estima de la letra al cargarla
+  @IsOptional() @IsIn(SONG_GENRES) genre?: SongGenre; // [2026-11-26]: género musical (lista cerrada)
   @ValidateNested() @Type(() => LicenseBody) license!: LicenseBody;
 }
 

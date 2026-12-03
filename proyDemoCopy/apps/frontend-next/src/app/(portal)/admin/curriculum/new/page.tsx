@@ -4,6 +4,9 @@ import { CurriculumItemForm } from "@/components/curriculum/CurriculumItemForm";
 import { getCurrentUserPayload } from "@/lib/auth";
 import { Role } from "@/lib/constants";
 import { searchCurriculumSources } from "@/lib/curriculum-api";
+import { isLanguage } from "@/lib/languages";
+import { KINDS, type CurriculumItemKind } from "@/types/curriculum";
+import type { Language } from "@/types/quiz";
 // [Página /admin/curriculum/new]: plantilla que compone el organismo de formulario | [Patrón]: Atomic Design (Page) + Container | [Principio]: SRP | [Tecnología]: Next.js Server Component que renderiza un Client Component
 
 export const metadata: Metadata = {
@@ -11,9 +14,15 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default async function NewCurriculumItemPage() {
+// [2026-11-25]: ?kind=&language=&topic= → el alta llega con esos pasos ya elegidos (validados contra el SSOT; un valor raro se ignora)
+export default async function NewCurriculumItemPage(props: { searchParams: Promise<{ kind?: string; language?: string; topic?: string }> }) {
   // [Precarga en servidor]: rol (solo UX; el backend autoriza) y fuente "Contenido propio" (primera por orden)
-  const [user, sources] = await Promise.all([getCurrentUserPayload(), searchCurriculumSources({ limit: 1 }).catch(() => [])]);
+  const [user, sources, sp] = await Promise.all([getCurrentUserPayload(), searchCurriculumSources({ limit: 1 }).catch(() => []), props.searchParams]);
+  const preset = {
+    kind: KINDS.includes(sp.kind as CurriculumItemKind) ? (sp.kind as CurriculumItemKind) : undefined,
+    language: isLanguage(sp.language) ? (sp.language as Language) : undefined,
+    topic: sp.topic?.trim().slice(0, 120) || undefined,
+  };
   const ownSource = sources.find((s) => s.isOwnContent) ?? null;
   return (
     <div className="w-full space-y-5 py-4">{/* <div>: el layout ya aporta el <main> */}
@@ -26,7 +35,7 @@ export default async function NewCurriculumItemPage() {
           </p>
         </div>
       </header>
-      <CurriculumItemForm canAdmin={user?.role === Role.ADMIN} ownSource={ownSource} />
+      <CurriculumItemForm canAdmin={user?.role === Role.ADMIN} ownSource={ownSource} preset={preset} />
     </div>
   );
 }

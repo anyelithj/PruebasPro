@@ -20,6 +20,8 @@ from src.modules.language_tools.application.use_cases.transcribe_ipa import Tran
 from src.modules.language_tools.application.use_cases.translate_text import UNAVAILABLE, TranslateTextUseCase
 from src.modules.language_tools.infrastructure.clients.espeak_phonetizer import EspeakPhonetizer
 from src.modules.language_tools.infrastructure.clients.espeak_speech import espeak_binary
+from src.modules.model_router.domain.router import ModelRouter
+from src.shared.exceptions.custom_errors import ModelInferenceError
 
 
 class FakeLlm:
@@ -30,7 +32,7 @@ class FakeLlm:
     async def generate(self, prompt: str, **_: object) -> str:
         self.calls += 1
         if self.reply is None:
-            raise RuntimeError("Ollama caído")
+            raise ModelInferenceError("Ollama caído")  # Lo que lanza OllamaClient en modo estricto
         return json.dumps(self.reply)
 
 
@@ -44,12 +46,12 @@ def test_split_words_quita_signos_y_respeta_chino():
 
 async def test_translate_mismo_idioma_no_llama_al_llm():
     llm = FakeLlm({"translation": "x"})
-    res = await TranslateTextUseCase(llm, "m").execute(TranslateRequest(text="hola", source="es", target="es"))
+    res = await TranslateTextUseCase(llm, ModelRouter.single("m")).execute(TranslateRequest(text="hola", source="es", target="es"))
     assert res.translation == "hola" and llm.calls == 0
 
 
 async def test_translate_llm_caido_devuelve_unavailable():
-    res = await TranslateTextUseCase(FakeLlm(None), "m").execute(TranslateRequest(text="water", source="en"))
+    res = await TranslateTextUseCase(FakeLlm(None), ModelRouter.single("m")).execute(TranslateRequest(text="water", source="en"))
     assert res.translation == "" and res.model == UNAVAILABLE
 
 
@@ -68,10 +70,10 @@ async def test_ipa_ingles_trae_uk_y_us_por_palabra():
 async def test_lookup_trae_traduccion_e_ipa_aunque_el_llm_falle():
     ipa = TranscribeIpaUseCase(EspeakPhonetizer())
     ok = await LookupTermUseCase(
-        TranslateTextUseCase(FakeLlm({"translation": "agua", "alternatives": ["el agua"], "register": "neutral"}), "m"), ipa
+        TranslateTextUseCase(FakeLlm({"translation": "agua", "alternatives": ["el agua"], "register": "neutral"}), ModelRouter.single("m")), ipa
     ).execute(TranslateRequest(text="water", source="en"))
     assert ok.translation.translation == "agua" and ok.ipa_uk and ok.ipa_us and ok.ipa is None
-    down = await LookupTermUseCase(TranslateTextUseCase(FakeLlm(None), "m"), ipa).execute(
+    down = await LookupTermUseCase(TranslateTextUseCase(FakeLlm(None), ModelRouter.single("m")), ipa).execute(
         TranslateRequest(text="Bonjour", source="fr")
     )
     assert down.translation.model == UNAVAILABLE and down.ipa  # IPA determinista sigue
@@ -84,17 +86,17 @@ async def test_palabra_en_contexto_y_lineas():
         FakeLlm({"lemma": "run", "translation": "corriendo", "examples": ["I run.", "She runs.", "extra"]}), ipa
     ).execute(WordRequest(word="running", sentence="He is running", language="en"))
     assert word.lemma == "run" and len(word.examples) == 2 and word.ipa_us
-    lines = await EnrichLinesUseCase(TranslateTextUseCase(FakeLlm({"translation": "hola"}), "m"), EspeakPhonetizer()).execute(
+    lines = await EnrichLinesUseCase(TranslateTextUseCase(FakeLlm({"translation": "hola"}), ModelRouter.single("m")), EspeakPhonetizer()).execute(
         LinesRequest(lines=["Hello there", "Good night"], language="en")
     )
     assert [ln.translation for ln in lines.lines] == ["hola", "hola"] and all(ln.ipa for ln in lines.lines)
     # [Sprint 9.1]: inglés trae IPA UK y US por línea; ruso y chino se marcan para revisión nativa; español sin traducción
     assert all(ln.ipa_us for ln in lines.lines) and lines.lines[0].ipa_us != lines.lines[0].ipa and not lines.needs_native_review
-    ru = await EnrichLinesUseCase(TranslateTextUseCase(FakeLlm({"translation": "hola"}), "m"), EspeakPhonetizer()).execute(
+    ru = await EnrichLinesUseCase(TranslateTextUseCase(FakeLlm({"translation": "hola"}), ModelRouter.single("m")), EspeakPhonetizer()).execute(
         LinesRequest(lines=["Привет"], language="ru")
     )
     assert ru.needs_native_review and ru.lines[0].ipa and ru.lines[0].ipa_us is None
-    es = await EnrichLinesUseCase(TranslateTextUseCase(FakeLlm({"translation": "x"}), "m"), EspeakPhonetizer()).execute(
+    es = await EnrichLinesUseCase(TranslateTextUseCase(FakeLlm({"translation": "x"}), ModelRouter.single("m")), EspeakPhonetizer()).execute(
         LinesRequest(lines=["Buenos días"], language="es")
     )
     assert es.lines[0].translation is None
@@ -108,7 +110,7 @@ async def test_ipa_completo_no_corta_la_ultima_silaba():
 async def test_lines_traduce_en_un_solo_lote():
     # [2026-10-23]: todas las líneas en UNA llamada (antes una por línea y algunas quedaban sin traducción)
     llm = FakeLlm({"translations": ["¡Genial!", "¿A qué hora almuerzas?"]})
-    out = await EnrichLinesUseCase(TranslateTextUseCase(llm, "m"), EspeakPhonetizer()).execute(LinesRequest(language="en", lines=["Great!", "What time do you have lunch?"]))
+    out = await EnrichLinesUseCase(TranslateTextUseCase(llm, ModelRouter.single("m")), EspeakPhonetizer()).execute(LinesRequest(language="en", lines=["Great!", "What time do you have lunch?"]))
     assert [x.translation for x in out.lines] == ["¡Genial!", "¿A qué hora almuerzas?"] and llm.calls == 1
 
 

@@ -12,6 +12,7 @@ from src.modules.feedback.application.use_cases.generate_feedback import (
 from src.modules.feedback.presentation.feedback_router import get_generate_feedback
 from src.shared.dependencies.auth_deps import CurrentUser, get_current_user
 from tests.conftest import FakeLLMClient, FakeRAGRetriever
+from src.modules.model_router.domain.router import ModelRouter
 
 
 # [Mock Auth]: Saltamos la validación real de JWT para el TestClient
@@ -26,6 +27,7 @@ def client_no_auth():
     app.dependency_overrides[get_generate_feedback] = lambda: GenerateFeedbackUseCase(
         FakeLLMClient(reply="Revisa el concepto clave e inténtalo de nuevo."),
         FakeRAGRetriever(snippets=["contexto educativo 1"]),
+        ModelRouter.single("m"),
     )
     yield
     app.dependency_overrides = {}

@@ -1,5 +1,8 @@
 import { extractedToContents, textToRows, type Extracted, type Row } from "./resource-import";
+import { shownEmoji } from "@/lib/emoji"; // [2026-11-27]: solo emojis Unicode reales
 import { LANGUAGES } from "./languages";
+import { ApiError } from "./errors"; // [2026-11-26]: 409 del tema poliglota
+import { slugify } from "./slug";
 import { mapLimit } from "./map-limit"; // [2026-10-27 · Rendimiento]: peticiones independientes en paralelo acotado
 import { DICTATION_MIN_PARAGRAPHS, DICTATION_MIN_SENTENCES, dictationProblems, sentencesIn, READING_KIND_OPTIONS, MAX_PARAGRAPHS, READING_GENRE_LABEL, READING_GENRE_OPTIONS, isReadingGenre, readingWordsFor, textToParagraphs } from "./reading"; // [2026-10-25 · Lectura]
 // [activity-kinds · 2026-10-24]: «Crear actividad» de Gestión → Actividades — UNA tabla de estrategias por tipo (práctica, diálogo, gramática, poliglota)
@@ -60,6 +63,7 @@ export interface ImportSource {
 // [ApiPort]: único puerto de salida hacia NestJS | [Principio]: DIP → la estrategia no sabe de tokens ni de fetch (lo inyecta la Server Action)
 export interface ApiPort {
   post<T>(path: string, body?: unknown): Promise<T>;
+  get?<T>(path: string): Promise<T>; // [2026-11-26]: opcional → Poliglota busca el tema ya creado tras un 409
 }
 // [EditApiPort · 2026-10-27]: puerto ampliado para «Editar» (leer, crear, cambiar y quitar filas) — lo construye la Server Action con el token | [Principio]: ISP (crear solo necesita `post`)
 export interface EditApiPort extends ApiPort {
@@ -93,7 +97,7 @@ export interface AiInput {
   meta: Record<string, string>;
 }
 // [AiResult]: borrador para revisar (práctica, diálogo) o recurso YA creado por el backend (gramática y poliglota guardan el borrador de la IA)
-export type AiResult = { kind: "draft"; draft: Partial<ActivityDraft>; note?: string } | { kind: "created"; id: string };
+export type AiResult = { kind: "draft"; draft: Partial<ActivityDraft>; note?: string; warn?: boolean } | { kind: "created"; id: string; note?: string; href?: string }; // [2026-11-27]: `href` → a dónde llevar tras crear (Poliglota: al borrador) · `warn` (2026-11-22): la nota es un aviso (p. ej. dictado corto) → alerta modal
 export interface PersistResult {
   id: string;
   href?: string; // [2026-11-16]: destino tras crear si no es la ficha de Gestión (p. ej. un tema de conversación → /dialogos)
@@ -104,6 +108,10 @@ export interface KindStrategy {
   label: string;
   entryLabel: string; // «Ítem», «Turno»…
   entriesTitle: string;
+  // [regenerate · 2026-11-27 · pedido del usuario «icono refrescar junto a eliminar para que la IA cambie ese ítem»]: UNA fila nueva de la IA en lugar de esta
+  //   (sin guardar: el docente la revisa y guarda) | opcional → el editor solo muestra el botón en los tipos que lo implementan | [Patrón]: Strategy | [Principio]: OCP
+  regenerate?: (input: { title: string; meta: Record<string, string>; entry: Entry; entries: Entry[] }, api: ApiPort) => Promise<Entry | null>;
+  pairs?: boolean; // [2026-11-27]: filas con una columna por idioma (Poliglota) → idiomas en parejas, «Tipo» destacado e imagen al lado (DraftEditor)
   minEntries: number;
   meta: ReadonlyArray<FieldDef>;
   entry: ReadonlyArray<FieldDef>;
@@ -117,6 +125,9 @@ export interface KindStrategy {
     defaultCount: number;
     maxCount: number;
     usesSource: boolean; // La IA puede basarse en el material importado
+    // [batch · 2026-11-30 · «Generando 1 de 10…»]: el formulario pide la IA en tandas de `batch` (una Server Action por tanda) → avance visible,
+    //   cada tanda entra en plazo y lo ya generado se conserva si una falla | sin `batch` = una sola llamada
+    batch?: number;
     run: (input: AiInput, ctx: KindContext, api: ApiPort) => Promise<AiResult>;
   };
   validate: (d: ActivityDraft, ctx: KindContext) => string[];
@@ -276,6 +287,7 @@ const practice: KindStrategy = {
     defaultCount: 5,
     maxCount: 10, // = @Max(10) de DraftBody
     usesSource: true,
+    batch: 3, // [2026-11-30]: tandas de 3 desde el formulario (progreso «Generando 1 de 10…»)
     run: async (input, ctx, api) => {
       // [Fix 2026-10-30]: 10 ítems de una vez agotaban el plazo de la IA (504 a los 106 s) → tandas de 3 hasta completar
       const total = Math.min(Math.max(input.count, 1), 10);
@@ -407,6 +419,16 @@ export async function draftInBatches<T>(total: number, size: number, keyOf: (x: 
 // [shortNote]: aviso honesto si la IA no llegó a la cantidad pedida | Función pura
 const shortNote = (got: number, total: number, unit: string): string => (got < total ? `La IA creó ${got} de ${total} ${unit}: añade los que faltan a mano o pulsa «Generar más con IA».` : "");
 
+// [squareCount · 2026-11-27 · «las cartas deben formar un cuadrado»]: bingo n×n palabras (4 · 9 · 16 · 25) y parejas p palabras con 2·p = n×n cartas (2 · 8 · 18)
+// → la cantidad pedida se ajusta al cuadrado más cercano por debajo | `Math.sqrt` (JS) | Función pura (la misma regla recorta el tablero en Angular)
+export const BINGO_SIZES = [4, 9, 16, 25] as const;
+export const MEMORY_SIZES = [2, 8, 18] as const;
+export function squareCount(gameType: string | undefined, n: number): number {
+  const sizes: readonly number[] | null = gameType === "bingo" ? BINGO_SIZES : gameType === "memory" ? MEMORY_SIZES : null;
+  if (!sizes) return n;
+  return [...sizes].reverse().find((v) => v <= n) ?? sizes[0]!;
+}
+
 const games: KindStrategy = {
   label: "Juego",
   entryLabel: "Palabra",
@@ -441,7 +463,8 @@ const games: KindStrategy = {
     usesSource: true,
     run: async (input, ctx, api) => {
       // [Fix 2026-10-30]: la IA devolvía menos de lo pedido (14 de 16) → se piden tandas hasta completar | mínimo 4 por tanda (= @Min(4) de DraftDeckBody)
-      const total = Math.min(Math.max(input.count, 4), 30);
+      // [2026-11-27]: bingo y parejas → cantidad que forma un tablero cuadrado
+      const total = squareCount(input.meta.gameType, Math.min(Math.max(input.count, 4), 30));
       // [2026-11-16]: repetidos entre tandas por SIGNIFICADO («el huevo» / «los huevos») → clave = traducción sin artículo ni plural (o el término)
       const meaning = (i: Entry) => (i.translation || i.term || "").toLowerCase().trim().replace(/^(el|la|los|las)\s+/, "").replace(/(es|s)$/, "");
       const items = await draftInBatches<Entry>(total, 8, meaning, async (n) => {
@@ -453,9 +476,11 @@ const games: KindStrategy = {
           count: Math.max(n, 4),
           ...(input.sourceText?.trim() ? { sourceText: input.sourceText.slice(0, 20_000) } : {}),
         });
-        return res.items ?? [];
+        // [Fix 2026-11-27]: en juegos de palabras se descarta la fila sin palabra o sin traducción (salían vacías o en otro idioma)
+        return (res.items ?? []).filter((i) => i.term?.trim() && (deckFamily(input.meta.gameType) !== "word" || i.translation?.trim()));
       });
-      const note = shortNote(items.length, total, "palabras");
+      // [Límite · 2026-11-27]: si la IA ya no encuentra palabras nuevas del tema, se informa cuántas tiene (no se insiste ni se duplican)
+      const note = items.length < total ? `La IA solo encontró ${items.length} palabras distintas sobre «${input.topic}» (pediste ${total}). Elige un tema más amplio o completa a mano.` : "";
       return { kind: "draft", draft: { entries: items.map((i) => ({ term: i.term ?? "", translation: i.translation ?? "", emoji: i.emoji ?? "", image: "", category: i.category ?? "", words: i.words ?? "", question: i.question ?? "", answer: i.answer ?? "" })) }, ...(note ? { note } : {}) };
     },
   },
@@ -465,6 +490,9 @@ const games: KindStrategy = {
     const fam = deckFamily(d.meta.gameType);
     if (words.length < (fam === "word" ? 2 : 1)) p.push(fam === "word" ? "El juego necesita al menos 2 palabras." : "Añade al menos un elemento.");
     if (words.length > MAX_DECK) p.push(`Máximo ${MAX_DECK} elementos.`);
+    // [2026-11-27]: tablero cuadrado en bingo (4, 9, 16 o 25 palabras) y parejas (2, 8 o 18 palabras)
+    if ((d.meta.gameType === "bingo" || d.meta.gameType === "memory") && squareCount(d.meta.gameType, words.length) !== words.length)
+      p.push(`Para que el tablero sea cuadrado, «${d.meta.gameType === "bingo" ? "Bingo" : "Parejas"}» necesita ${(d.meta.gameType === "bingo" ? BINGO_SIZES : MEMORY_SIZES).join(", ")} palabras (tienes ${words.length}).`);
     if (fam === "word" && words.some((w) => w.term!.trim().length > 80)) p.push("Cada palabra admite hasta 80 caracteres.");
     if (d.meta.gameType === "quick_qa" && words.some((w) => !w.question?.trim() || !w.answer?.trim())) p.push("«Pregunta-respuesta rápida» necesita pregunta y respuesta en cada frase.");
     if (d.meta.gameType === "role_play" && words.some((w) => !w.words?.trim())) p.push("Cada objetivo de role-play necesita sus palabras clave.");
@@ -731,6 +759,7 @@ const POLY_PARALLEL = 3; // [2026-10-27]: conceptos guardados a la vez (≤ cupo
 
 const POLY_LANGS = LANGUAGES.map((l) => l.value);
 // [polyLangs · 2026-11-11]: idiomas elegidos en el multiselect de Poliglota (`meta.languages` = «en,fr,…») · vacío = los siete
+const POLY_AI_CHUNK = 5; // [2026-11-28]: 5 (antes 3) → la nota gramatical viene en la misma respuesta y ya no hay 7 llamadas extra por tanda · // [2026-11-26]: palabras por llamada de IA (≈ 60–90 s en CPU con 7 idiomas + IPA) | ponytail: subir con GPU
 export const polyLangs = (meta: Record<string, string>): string[] => {
   const picked = (meta.languages ?? "").split(",").filter((l) => (POLY_LANGS as string[]).includes(l));
   return picked.length ? picked : POLY_LANGS;
@@ -762,13 +791,14 @@ const polyglot: KindStrategy = {
   label: "Tema de poliglota",
   entryLabel: "Concepto",
   entriesTitle: "Palabras y frases (una columna por idioma)",
+  pairs: true, // [2026-11-27 · pedido del usuario]: idiomas en parejas, de arriba abajo
   minEntries: 0,
   meta: [
     { key: "category", label: "Categoría", type: "select", required: true, options: [{ value: "vocabulary", label: "Vocabulario" }, { value: "phrases", label: "Frases" }, { value: "numbers", label: "Números" }, { value: "grammar", label: "Gramática" }, { value: "other", label: "Otros" }] },
     { key: "description", label: "Descripción", type: "textarea", max: 600, wide: true },
   ],
   entry: [
-    { key: "kind", label: "Tipo", type: "select", options: [{ value: "word", label: "Palabra" }, { value: "phrase", label: "Frase" }] },
+    { key: "kind", label: "Tipo", type: "select", options: [{ value: "word", label: "Vocabulario" }, { value: "phrase", label: "Frase" }] }, // [2026-11-27 · pedido del usuario]: «Vocabulario» como en «Categoría» (antes «Palabra»)
     ...LANGUAGES.map((l) => ({ key: l.value, label: l.label, type: "text" as const, max: 200, when: (m: Record<string, string>) => polyLangs(m).includes(l.value) })), // Solo las columnas de los idiomas elegidos
     // [2026-11-11]: UN campo «Imagen o emoji» (MISMO VisualAid que Recursos y Juegos): emoji o imagen adjunta → `emoji` / `image` (data URL → imageUrl en NestJS)
     { key: "visual", label: "Imagen o emoji", type: "visual", wide: true },
@@ -778,16 +808,67 @@ const polyglot: KindStrategy = {
   importHint: "Tabla con una columna por idioma (encabezados «Inglés | Español | Francés…») o «término | significado en español».",
   fromExtracted: (ex, ctx, src) => ({ title: titleFrom(src), entries: rowsToConcepts(rowsOf(ex), ctx.language) }),
   ai: {
-    hint: "Crea el tema y la IA añade palabras en los siete idiomas con IPA; se abre en el editor para revisarlas.",
+    hint: "La IA propone los grupos en los idiomas elegidos; revísalos aquí y pulsa «Crear actividad» para guardarlos como borrador.",
     countLabel: "¿Cuántas palabras?",
     defaultCount: 8,
     maxCount: 15, // = @Max(15) de PolyglotDraftBody
     usesSource: false,
+    // [Fix 2026-11-26 · «no me permite crear ningún registro: El servidor tardó demasiado / Ya existe un tema con ese nombre»]:
+    //   (1) 8–15 palabras × 7 idiomas con IPA en UNA llamada superaban los 300 s de fetch (Node) → ahora tandas de POLY_AI_CHUNK; si una tanda falla,
+    //       el tema queda creado con lo generado y se abre para completarlo · (2) el reintento chocaba con el tema que el intento cortado SÍ creó (409)
+    //       → se reutiliza ese tema (mismo nombre) | [Patrón]: Batch Processing + Idempotent Retry | [Principio]: Fail Soft
+    // [2026-11-28 · pedido del usuario «antes de enviarlo al borrador debe mostrar lo generado, como en Crear recurso (/admin/curriculum/new)»]:
+    //   la IA ya NO guarda el tema → devuelve un BORRADOR que llena el formulario (mismo editor y vista previa que «Editar»); «Crear actividad» lo guarda
+    //   como borrador y lleva a /admin/activities/ver/polyglot/:id para revisarlo y publicarlo | POST /polyglot/topics/suggest (sin efectos en la BD)
+    // [Fix «pedí 10 grupos y creó 2 o 3»]: tandas de POLY_AI_CHUNK con las glosas ya obtenidas excluidas; se cuenta lo NUEVO y se para tras 3 tandas secas seguidas
+    //   [Patrón]: Batch + Bounded Retry | [Principio]: Fail Soft (lo obtenido se conserva) + verificación humana antes de guardar
     run: async (input, ctx, api) => {
-      const id = idOf(await api.post("/polyglot/topics", polyTopicBody({ title: input.topic, meta: input.meta, entries: [] }, ctx)));
-      await api.post(`/polyglot/topics/${enc(id)}/draft`, { kind: input.meta.category === "phrases" ? "phrase" : "word", count: Math.min(Math.max(input.count, 1), 15), languages: polyLangs(input.meta) });
-      return { kind: "created", id };
+      const kind = input.meta.category === "phrases" ? "phrase" : "word"; // Vocabulario o frases: no se mezclan
+      const langs = polyLangs(input.meta);
+      const total = Math.min(Math.max(input.count, 1), 15);
+      const entries: Entry[] = [];
+      const seen = new Set<string>(); // `Set` (ES2015): significados ya obtenidos (sin repetidos entre tandas)
+      let dry = 0;
+      let lastError: unknown = null;
+      while (entries.length < total && dry < 3) {
+        try {
+          const r = await api.post<{ concepts?: Array<{ emoji?: string; gloss?: string; terms?: Record<string, string>; grammar?: Record<string, string> }> }>("/polyglot/topics/suggest", {
+            title: input.topic.trim().slice(0, 120),
+            kind,
+            count: Math.min(POLY_AI_CHUNK, total - entries.length),
+            languages: langs,
+            exclude: [...seen].slice(-200),
+          });
+          const before = entries.length;
+          for (const c of r?.concepts ?? []) {
+            const key = norm(c.gloss || c.terms?.es || c.terms?.en || "");
+            if (!key || seen.has(key) || entries.length >= total) continue;
+            seen.add(key);
+            // Una fila del editor: término por idioma elegido + nota gramatical oculta (`_g_<idioma>`, se guarda con el término)
+            entries.push({ kind, emoji: shownEmoji(c.emoji), image: "", ...Object.fromEntries(langs.flatMap((l) => [[l, c.terms?.[l] ?? ""], ...(c.grammar?.[l] ? [[`_g_${l}`, c.grammar[l]]] : [])])) });
+          }
+          dry = entries.length > before ? 0 : dry + 1;
+        } catch (err) {
+          lastError = err;
+          if (!entries.length && dry === 0 && !(err instanceof ApiError && err.status >= 500)) throw err; // Error de validación en la 1.ª tanda → se informa
+          dry++;
+        }
+      }
+      if (!entries.length && lastError) throw lastError;
+      const note = entries.length < total ? `La IA creó ${entries.length} de ${total} grupos sobre «${input.topic}»: añade los que faltan a mano o pulsa de nuevo «Generar más con IA».` : undefined;
+      return { kind: "draft", draft: { entries }, ...(note ? { note } : {}) };
     },
+  },
+  // [regenerate · 2026-11-27]: POST /polyglot/topics/suggest → un concepto NUEVO del mismo tipo (vocabulario o frase, sin mezclar) que no repite los significados
+  //   de las demás filas; se conservan el id de la fila y de sus términos (al guardar se actualizan, no se duplican) | [Principio]: Fail Soft (sin respuesta → null)
+  regenerate: async ({ title, meta, entry, entries }, api) => {
+    const kind = entry.kind === "phrase" ? "phrase" : "word";
+    // Todas las filas, también esta → la IA propone OTRO significado (sin repetir)
+    const exclude = entries.map((e) => (e.es || e.en || "").trim().slice(0, 200)).filter(Boolean).slice(-200);
+    const r = await api.post<{ concept: { emoji?: string; terms?: Record<string, string> } | null }>("/polyglot/topics/suggest", { title: title.trim().slice(0, 120), kind, exclude });
+    if (!r?.concept?.terms) return null;
+    const terms = r.concept.terms;
+    return { ...entry, kind, emoji: r.concept.emoji ?? "", image: "", ...Object.fromEntries(polyLangs(meta).map((l) => [l, terms[l] ?? ""])) };
   },
   validate: (d) =>
     d.entries.flatMap((e, i) => [
@@ -811,7 +892,7 @@ const polyglot: KindStrategy = {
           meta: { category: x.topic.category ?? "vocabulary", description: x.topic.description ?? "", languages: (x.topic.languages ?? []).join(","), [ORIGIN_KEY]: "own" },
           entries: x.rows.map(({ concept: c, terms }) => ({
             kind: c.kind === "phrase" ? "phrase" : "word",
-            emoji: c.emoji ?? "",
+            emoji: shownEmoji(c.emoji), // [2026-11-27]: «:job:» o un emoji cortado → vacío (el docente elige uno en el selector)
             image: c.imageUrl ?? "",
             [ROW_ID]: c.id,
             ...Object.fromEntries(Object.entries(terms).flatMap(([l, t]) => (t ? [[l, t.text], [`_t_${l}`, t.id]] : []))),
@@ -851,7 +932,8 @@ async function addConcepts(topicId: string, entries: Entry[], meta: Record<strin
     try {
       const { imageUrl, ...rest } = conceptBody(e);
       const cid = idOf(await api.post(`/polyglot/topics/${enc(topicId)}/concepts`, { ...rest, position: offset + i, ...(imageUrl ? { imageUrl } : {}) }));
-      const terms = polyLangs(meta).filter((l) => e[l]?.trim()).map((l) => ({ language: l, text: e[l]!.trim() }));
+      // [2026-11-28]: + la nota gramatical que trajo la IA (`_g_<idioma>`: plural, género…) → ya no hace falta pedirla aparte
+      const terms = polyLangs(meta).filter((l) => e[l]?.trim()).map((l) => ({ language: l, text: e[l]!.trim(), ...(e[`_g_${l}`]?.trim() ? { grammar: e[`_g_${l}`]!.trim().slice(0, 160) } : {}) }));
       if (terms.length) await api.post(`/polyglot/concepts/${enc(cid)}/terms`, { terms }); // NestJS calcula la IPA de cada término (espeak, en paralelo acotado)
       return null;
     } catch (err) {
@@ -913,8 +995,9 @@ const reading: KindStrategy = {
       return {
         kind: "draft",
         draft: { entries: paragraphs.map((text) => ({ text })), meta: { ...(res.summary ? { summary: res.summary } : {}) }, ...(res.title ? { title: res.title } : {}) },
+        ...(short ? { warn: true } : {}),
         note: short
-          ? `La IA solo escribió ${total} frase(s) en ${paragraphs.length} párrafo(s) y un dictado necesita al menos ${DICTATION_MIN_PARAGRAPHS} párrafos de ${DICTATION_MIN_SENTENCES} frases (${DICTATION_MIN_PARAGRAPHS * DICTATION_MIN_SENTENCES} en total). Completa el texto a mano o borra los párrafos y vuelve a generar.`
+          ? `La IA solo escribió ${total} frase(s) en ${paragraphs.length} párrafo(s) y un dictado necesita al menos ${DICTATION_MIN_PARAGRAPHS} párrafos de ${DICTATION_MIN_SENTENCES} frases (${DICTATION_MIN_PARAGRAPHS * DICTATION_MIN_SENTENCES} en total). Complétalo en la tabla «Frases del texto»: «+» añade una frase al párrafo y «Añadir párrafo» crea otro (o vuelve a generar).`
           : `${READING_GENRE_LABEL[genre]} generado por la IA: revisa el texto antes de guardar.`,
       };
     },
@@ -948,11 +1031,14 @@ const reading: KindStrategy = {
     const note = created?.enriching
       ? `Generando IPA y traducción de ${pending} frase(s) en segundo plano: aparecerán en el editor en unos instantes.`
       : `${pending} frase(s) quedaron sin IPA o traducción; complétalas desde el editor («Completar IPA y traducción»).`;
-    return { id: idOf(created), warnings: pending ? [note] : [] };
+    const id = idOf(created);
+    // [2026-11-20 · Dictado]: al crearse se abre el EDITOR de frases (diseño docs/12_actividades_editor_de_lectura_y_dictado): «Párrafo N · K frases configuradas · Duración total»
+    // y la tabla # · frase original / IPA · traducción oficial · audio TTS · acciones | la lectura sigue en la vista previa de siempre
+    return { id, warnings: pending ? [note] : [], ...(d.meta.kind === "dictation" ? { href: ACTIVITY_ROUTES.reading.edit(id) } : {}) };
   },
 };
 
-// ─── Mapa de estrategias (SSOT) ──────────────────────────────────────────────
+// ─── Mapa de estrategias (SSOT)──────────────────────────────────────────────
 
 export const ACTIVITY_KINDS: Readonly<Record<CreatableKind, KindStrategy>> = { practice, games, dialogues, grammar, polyglot, reading };
 export const isCreatableKind = (v: unknown): v is CreatableKind => typeof v === "string" && Object.hasOwn(ACTIVITY_KINDS, v); // `Object.hasOwn` (ES2022): sin heredados
@@ -961,10 +1047,23 @@ export const isCreatableKind = (v: unknown): v is CreatableKind => typeof v === 
 export const emptyDraft = (kind: CreatableKind): ActivityDraft => ({ title: "", meta: ACTIVITY_KINDS[kind].defaultMeta(), entries: [] });
 
 // [mergeDraft]: añade lo importado/generado al borrador actual (título solo si estaba vacío; metadatos sin pisar lo escrito) | Función pura
+// [Fix 2026-11-27 · bingo con 12 filas vacías y duplicados]: las filas TOTALMENTE vacías se reemplazan por lo nuevo y no se añade un término que ya está
+// [Patrón]: Merge sin duplicados | `Set` (ES2015): términos ya presentes (clave en minúsculas) | Función pura
+const isBlank = (e: Entry): boolean => Object.entries(e).every(([k, v]) => k.startsWith("_") || typeof v !== "string" || !v.trim());
+const termKey = (e: Entry): string => String(e.term ?? "").trim().toLowerCase();
 export function mergeDraft(cur: ActivityDraft, add: Partial<ActivityDraft>): ActivityDraft {
   const meta = { ...cur.meta };
   for (const [k, v] of Object.entries(add.meta ?? {})) if (v && !cur.meta[k]?.trim()) meta[k] = v;
-  return { title: cur.title.trim() ? cur.title : (add.title ?? ""), meta, entries: [...cur.entries, ...(add.entries ?? [])] };
+  const kept = cur.entries.filter((e) => !isBlank(e));
+  const seen = new Set(kept.map(termKey).filter(Boolean));
+  const fresh = (add.entries ?? []).filter((e) => {
+    const k = termKey(e);
+    if (!k) return true; // Tipos sin «term» (lecturas, párrafos): se añaden tal cual
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+  return { title: cur.title.trim() ? cur.title : (add.title ?? ""), meta, entries: [...kept, ...fresh] };
 }
 
 // [LEVEL_FROM_TEXT · 2026-11-16 · RF-148]: tipos cuyo nivel, si no lo fija el tema, lo estima NestJS del texto al guardar (LevelClassifier)

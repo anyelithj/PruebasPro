@@ -243,3 +243,17 @@ export const phonemeTopic = (p: Phoneme): string => `/${p.symbol}/ · ${p.exampl
 // [findPhoneme]: tema elegido → fonema (para mostrar su regla bajo la lista) | `flatMap` (ES2019) + `find` | null si el tema no es un fonema
 export const findPhoneme = (language: Language, topic: string): Phoneme | null =>
   IPA_CHARTS[language].flatMap((g) => g.phonemes).find((p) => phonemeTopic(p) === topic.trim()) ?? null;
+
+// [toUsIpa · 2026-11-22]: IPA británica (RP, la de esta tabla) → notación estadounidense (GA) para el interruptor UK/US de la ficha del fonema
+// Responde a «¿/e/ o /ɛ/?»: es el MISMO sonido; los diccionarios británicos escriben /e/ y los estadounidenses (y espeak-ng) /ɛ/
+// [Orden]: primero los diptongos (eə, ɪə, ʊə, əʊ) para que la «e» suelta no rompa «eɪ» ni «eə» | `replace` con regex (ES) | [Paradigma]: Funcional (pura)
+// ponytail: solo las convenciones de símbolo más frecuentes (no la rótica completa ni «cloth/lot»); si hace falta precisión, pedir ipa_us a /vocabulary/lookup (espeak en-us)
+const US_SWAPS: ReadonlyArray<readonly [RegExp, string]> = [
+  [/əʊ/g, "oʊ"],
+  [/eə/g, "ɛr"],
+  [/ɪə/g, "ɪr"],
+  [/ʊə/g, "ʊr"],
+  [/ɒ/g, "ɑ"],
+  [/e(?!ɪ)/g, "ɛ"],
+];
+export const toUsIpa = (ipa: string): string => US_SWAPS.reduce((s, [re, to]) => s.replace(re, to), ipa);

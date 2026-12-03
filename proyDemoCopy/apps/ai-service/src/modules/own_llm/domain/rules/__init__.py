@@ -1,41 +1,44 @@
 """Reglas deterministas del corrector para los 7 idiomas (deterministic-first, Anexo A).
 
-Orden de prioridad (si dos hallazgos se solapan gana el primero): reglas propias del idioma → países y gentilicios → mayúscula inicial.
-El signo final se añade al final con `finalize` (se suma al hallazgo de la última palabra si existe).
+Qué regla se aplica a qué idioma lo decide SOLO el registro (`registry.py`): definida para ese idioma, implementada y con `validada_por`.
+Orden de prioridad (si dos hallazgos se solapan gana el primero) = orden del registro. El signo final se añade al final con `finalize`.
 El LLM solo cubre lo que estas reglas no resuelven; con Ollama caído, el corrector devuelve al menos esto.
-[Patrón]: Registry (idioma → reglas) + Chain of Responsibility por prioridad | [Principio]: OCP (un idioma nuevo = una entrada) + DRY
-[Paradigma]: Funcional (todas las reglas son funciones puras `(texto, contexto) -> hallazgos`).
+[Patrón]: Registry (idioma → reglas) + Chain of Responsibility por prioridad | [Principio]: OCP (una regla = una entrada) + DRY
+[Paradigma]: Funcional (todas las reglas son funciones puras).
 """
 
-from collections.abc import Callable, Mapping, Sequence
-from types import MappingProxyType
+from collections.abc import Sequence
 
-from src.modules.own_llm.domain.rules.common import apply_findings, capital_start, final_mark, without_overlaps
+from src.modules.own_llm.domain.rules.common import apply_findings, without_overlaps
 from src.modules.own_llm.domain.rules.context import RuleContext
-from src.modules.own_llm.domain.rules.english import english_findings, plausible
-from src.modules.own_llm.domain.rules.places import place_findings
-from src.modules.own_llm.domain.rules.spanish import spanish_findings
+from src.modules.own_llm.domain.rules.registry import RuleKind, active_rules, rule
 from src.shared.domain.error_finding import ErrorFinding
 
-Rule = Callable[[str, RuleContext], Sequence[ErrorFinding]]  # Alias de tipo: firma común de toda regla (`Sequence` es covariante → admite list[WritingFinding])
-
-# [Registro]: reglas PROPIAS de cada idioma (las comunes se aplican a todos) | francés, alemán, portugués, ruso y chino → solo comunes + países
-LANGUAGE_RULES: Mapping[str, tuple[Rule, ...]] = MappingProxyType({
-    "en": (english_findings,),
-    "es": (spanish_findings,),
-})  # fmt: skip
-COMMON_RULES: tuple[Rule, ...] = (place_findings, capital_start)
+SPANISH_OPENING = "es.signos_apertura"
 
 
 def rule_findings(text: str, ctx: RuleContext) -> list[ErrorFinding]:
-    """Hallazgos deterministas de `text` sin solapes, por prioridad. Función pura."""
-    rules = (*LANGUAGE_RULES.get(ctx.language, ()), *COMMON_RULES)  # `*` (PEP 448): concatena tuplas
-    return without_overlaps([rule(text, ctx) for rule in rules])
+    """Hallazgos deterministas de `text` sin solapes, por prioridad, solo con las reglas activas del idioma. Función pura."""
+    return without_overlaps(
+        [r.impl(text, ctx) for r in active_rules(ctx.language, RuleKind.FINDINGS)]
+    )
 
 
-def finalize(text: str, findings: Sequence[ErrorFinding], ctx: RuleContext) -> list[ErrorFinding]:
-    """Añade el signo final que falte (punto, «?» o 。/？ en chino). Función pura."""
-    return final_mark(text, findings, ctx)
+def finalize(
+    text: str, findings: Sequence[ErrorFinding], ctx: RuleContext
+) -> list[ErrorFinding]:
+    """Reglas de cierre activas del idioma (signo final: punto, «?» o 。/？ en chino). Función pura."""
+    out = list(findings)
+    for r in active_rules(ctx.language, RuleKind.CLOSING):
+        out = r.impl(text, out, ctx)
+    return out
+
+
+def accepts_llm_finding(text: str, finding: ErrorFinding, language: str) -> bool:
+    """¿Pasa el hallazgo del LLM los filtros activos de su idioma? (sin filtros activos → sí). Función pura."""
+    return all(
+        r.impl(text, finding) for r in active_rules(language, RuleKind.LLM_FILTER)
+    )
 
 
 def polish(text: str, language: str) -> str:
@@ -48,7 +51,19 @@ def polish(text: str, language: str) -> str:
 
 def opening_marks(text: str) -> str:
     """Solo los signos de apertura del español (¿ ¡) que falten → no toca mayúsculas ni el punto de respuestas cortas («sí»). Función pura."""
-    return apply_findings(text, spanish_findings(text, RuleContext("es"))) if text.strip() else text
+    opening = rule(SPANISH_OPENING)
+    if not text.strip() or not opening.active_for("es"):
+        return text
+    return apply_findings(text, opening.impl(text, RuleContext("es")))
 
 
-__all__ = ["RuleContext", "apply_findings", "finalize", "opening_marks", "plausible", "polish", "rule_findings", "without_overlaps"]
+__all__ = [
+    "RuleContext",
+    "accepts_llm_finding",
+    "apply_findings",
+    "finalize",
+    "opening_marks",
+    "polish",
+    "rule_findings",
+    "without_overlaps",
+]

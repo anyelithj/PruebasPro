@@ -25,6 +25,8 @@ import {
   type HashAnchoredEvent,
 } from '../../../web3/application/use-cases/anchor-certificate-hash.use-case';
 import { isCefrLevel } from '../../../../shared/domain/cefr-level.vo';
+import { LANGUAGE_LABEL, type Language } from '../../../../shared/domain/language.vo'; // [2026-11-26]: nombre del idioma en el título del certificado de nivel
+import { LEVEL_CERTIFIED_EVENT, type LevelCertifiedEvent, type SkillBreakdown } from '../../../assessment/domain/events/level-certified.event'; // [2026-11-26 · RF-159]
 import { PASS_SCORE } from '../../../quiz/domain/exam-rules';
 import { Certificate } from '../../domain/entities/certificate.entity';
 import {
@@ -122,6 +124,7 @@ export class IssueCertificateUseCase {
       quizId: exam?.quizId ?? null,
       examScore: grade,
       title: course.title,
+      hours: course.durationHours || null, // [2026-11-26]: horas lectivas del curso
       cefrLevel,
       kind: 'course',
     });
@@ -161,6 +164,34 @@ export class IssueCertificateUseCase {
     });
   }
 
+  // [issueSitting · 2026-11-26 · RF-159]: certificado de NIVEL por convocatoria de 4 destrezas (todas validadas ≥ inicio del nivel) con el desglose por destreza
+  //   MISMO flujo que los demás (PDF, SHA-256, anclaje en Sepolia, verificación pública) · idempotente por convocatoria | [Patrón]: Observer (evento de Assessment)
+  @OnEvent(LEVEL_CERTIFIED_EVENT)
+  async onLevelCertified(e: LevelCertifiedEvent): Promise<Certificate | null> {
+    try {
+      const existing = await this.certificates.findOneBy({ sittingId: e.sittingId });
+      if (existing) return existing;
+      const user = await this.users.findById(e.userId);
+      if (!user) throw new NotFoundException('Alumno no encontrado');
+      const name = LANGUAGE_LABEL[e.language as Language] ?? e.language.toUpperCase();
+      // [2026-11-26 · «Horas lectivas acreditadas»]: suma de la duración de los cursos de ese nivel MCER que el alumno completó (BD)
+      const [h] = (await this.certificates.query(
+        `SELECT COALESCE(SUM(c.duration_hours), 0) AS hours FROM course_enrollments e JOIN courses c ON c.id = e.course_id WHERE e.user_id = $1 AND e.progress >= 100 AND c.category = $2`,
+        [e.userId, e.level],
+      )) as Array<{ hours: string }>;
+      const cert = await this.emit(
+        user,
+        { userId: e.userId, courseId: null, quizId: null, examScore: Math.round(e.globalEad), title: `Examen de nivel · ${name} ${e.level}`, cefrLevel: e.level, kind: 'level', skills: e.skills, hours: Number(h?.hours ?? 0) || null },
+      );
+      await this.certificates.update({ id: cert.id }, { sittingId: e.sittingId }); // Enlace convocatoria → certificado (idempotencia)
+      await this.certificates.query(`UPDATE level_sittings SET certificate_id = $1 WHERE id = $2`, [cert.id, e.sittingId]); // La convocatoria muestra su certificado
+      return cert;
+    } catch (err) {
+      this.logger.warn(`Certificado de nivel no emitido (convocatoria ${e.sittingId}): ${err instanceof Error ? err.message : String(err)}`);
+      return null;
+    }
+  }
+
   // [issueManual · 2026-11-09 · RF-32]: emisión por EXCEPCIÓN (ADMIN) — incidencia técnica o validación especial del docente: sin exigir 100 % ni examen
   // El motivo queda en `adminNotes` (auditoría) · idempotente: si ya existe, se devuelve el mismo
   async issueManual(
@@ -196,6 +227,7 @@ export class IssueCertificateUseCase {
         quizId: exam?.quizId ?? null,
         examScore: exam?.percent ?? null,
         title: course.title,
+        hours: course.durationHours || null, // [2026-11-26]: horas lectivas del curso
         cefrLevel: isCefrLevel(String(course.category))
           ? String(course.category)
           : null,
@@ -231,6 +263,7 @@ export class IssueCertificateUseCase {
       issuedAt: c.issuedAt,
       kind: c.courseId ? 'course' : 'level',
       examScore: c.examScore,
+      skills: c.skills, // [2026-11-26]: la reemisión conserva el desglose
     });
     Object.assign(c, {
       code,
@@ -365,6 +398,8 @@ export class IssueCertificateUseCase {
       title: string;
       cefrLevel: string | null;
       kind: 'course' | 'level';
+      skills?: SkillBreakdown[] | null; // [2026-11-26 · RF-159]: desglose por destreza (convocatoria de nivel)
+      hours?: number | null; // [2026-11-26]: horas lectivas acreditadas
     },
     adminNotes: string | null = null,
   ): Promise<Certificate> {
@@ -381,6 +416,8 @@ export class IssueCertificateUseCase {
       issuedAt,
       kind: c.kind,
       examScore: c.examScore,
+      skills: c.skills ?? null,
+      hours: c.hours ?? null,
     });
     const cert = await this.certificates.save(
       this.certificates.create({
@@ -402,6 +439,8 @@ export class IssueCertificateUseCase {
         revokedAt: null,
         adminNotes,
         issuedAt,
+        skills: c.skills ?? null,
+        hours: c.hours ?? null,
       }),
     );
     // [Anclaje]: en segundo plano; si no hay clave de la plataforma (503) el certificado sigue siendo válido por código
@@ -426,6 +465,8 @@ export class IssueCertificateUseCase {
       issuedAt: Date;
       kind: 'course' | 'level';
       examScore: number | null;
+      skills?: SkillBreakdown[] | null;
+      hours?: number | null;
     },
   ) {
     const verifyUrl = verifyUrlFor(d.code); // Se calcula UNA vez: va al QR del PDF y se guarda en el certificado
@@ -438,6 +479,8 @@ export class IssueCertificateUseCase {
       verifyUrl,
       kind: d.kind,
       examScore: d.examScore,
+      skills: d.skills ?? null, // [2026-11-26 · RF-159]: tabla del desglose en el PDF
+      hours: d.hours ?? null, // [2026-11-26]: horas lectivas acreditadas
       template: await this.template(),
     });
     const objectKey = `${userId}/${d.code}.${pdf.extension}`;

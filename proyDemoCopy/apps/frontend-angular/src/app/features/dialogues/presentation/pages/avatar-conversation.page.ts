@@ -1,4 +1,5 @@
 import { IconComponent } from '@shared/ui/atoms/icon/icon.component';
+import { SpinnerComponent } from '@shared/ui/atoms/spinner/spinner.component'; // [2026-11-27]: indicador de carga principal (centro del contenedor)
 import { BackLinkComponent } from '@shared/ui/atoms/back-link/back-link.component';
 import {
   ChangeDetectionStrategy,
@@ -28,7 +29,6 @@ import { DialoguesFacade } from '../../application/dialogues.facade';
 import { liveDictationSupported } from '@core/audio/server-speech';
 import { markWords, realCorrection, splitCorrection, toTranscript } from '../../domain/models/dialogues';
 import { markWhy, RIGHT_CLS, WRONG_CLS } from '@shared/ui/organisms/synced-transcript/transcript-line.model';
-import { DialogueTopicPickerComponent } from '../components/dialogue-topic-picker.component';
 import { OwnLlmRepository } from '@features/own-llm/domain/own-llm.repository.port';
 import { OwnLlmHttpRepository } from '@features/own-llm/infrastructure/own-llm.http-repository';
 import { WRITING_LANGUAGES, type CorrectorResult } from '@features/own-llm/domain/models/own-llm';
@@ -38,14 +38,13 @@ import { CorrectionErrorsComponent } from '@features/own-llm/presentation/compon
 
 @Component({
   selector: 'aula-avatar-conversation-page',
-  imports: [IconComponent, 
+  imports: [IconComponent, SpinnerComponent, 
     BackLinkComponent,
     RouterLink,
     CardPageTemplate,
     AvatarStageComponent,
     SyncedTranscriptComponent,
     VoiceRecorderComponent,
-    DialogueTopicPickerComponent,
     CorrectionErrorsComponent,
   ],
   providers: [DialogueAgentFacade, { provide: OwnLlmRepository, useClass: OwnLlmHttpRepository }], // [2026-11-06]: corrector de redacción reutilizado para revisar ANTES de enviar
@@ -56,7 +55,6 @@ import { CorrectionErrorsComponent } from '@features/own-llm/presentation/compon
     @let topic = agent.topic() ?? currentTopic();
     <aula-card-page
       [heading]="i18n.fmt(cv.title, { topic: topic ? topic.emoji + ' ' + topic.title : '…' })"
-      [subtitle]="cv.privacy"
     >
       <a aulaBackLink pageBack routerLink="/dialogos">{{ tx.back }}</a>
       <div pageActions class="flex flex-wrap gap-2">
@@ -73,44 +71,18 @@ import { CorrectionErrorsComponent } from '@features/own-llm/presentation/compon
       </div>
 
       @if (!agent.session() && !id()) {
-        <!-- [Antes de empezar]: idioma y nivel (vienen de la URL del tema y se pueden cambiar) -->
-        <div class="space-y-4">
-          <aula-dialogue-topic-picker
-            [(language)]="language"
-            [(level)]="selectedLevel"
-            [languageLabel]="tx.language"
-            [levelLabel]="tx.level"
-            [names]="names()"
-          />
-          @if (topic) {
-            <div class="grid gap-3 sm:grid-cols-2">
-              <div class="rounded-xl border border-border p-3">
-                <h2 class="title-section mb-1"><aula-icon name="target" /> {{ cv.objectives }}</h2>
-                <ul class="list-inside list-disc text-muted-foreground">
-                  @for (o of topic.objectives; track o) {
-                    <li>{{ o }}</li>
-                  }
-                </ul>
-              </div>
-              <div class="rounded-xl border border-border p-3">
-                <h2 class="title-section mb-1"><aula-icon name="key-round" /> {{ cv.vocabulary }}</h2>
-                <p class="flex flex-wrap gap-1.5" [attr.lang]="language()">
-                  @for (w of topic.vocabulary[language()] ?? []; track w) {
-                    <span class="badge bg-muted">{{ w }}</span>
-                  }
-                </p>
-              </div>
-            </div>
-          }
-          <button
-            type="button"
-            class="btn btn-primary btn-lg"
-            [disabled]="agent.busy() || !topicId()"
-            (click)="start()"
-          >
-            <aula-icon name="message-circle" /> {{ cv.start }}
-          </button>
-        </div>
+        <!-- [2026-11-27 · pedido del usuario «Empezar a conversar debe desplegar de una vez el diálogo»]: sin pantalla intermedia → la conversación arranca sola al llegar del tema;
+             mientras el agente abre la sesión se anuncia con role="status" | el botón solo queda si falló el inicio (reintentar) -->
+        <!-- [2026-11-27 · pedido del usuario «no un texto Cargando… sino el spinner principal en el centro del contenedor»]: <aula-spinner> (átomo con role="status") -->
+        @if (agent.error()) {
+          <div class="space-y-4">
+            <button type="button" class="btn btn-primary btn-lg" [disabled]="agent.busy() || !topicId()" (click)="start()">
+              <aula-icon name="message-circle" /> {{ cv.start }}
+            </button>
+          </div>
+        } @else {
+          <div class="grid min-h-[50vh] place-items-center"><aula-spinner [label]="i18n.t().common.loading" /></div>
+        }
       } @else if (agent.session(); as s) {
         @if (agent.noVoice()) {
           <p class="mb-3 rounded-xl bg-tone-warning-soft p-3 text-tone-warning">
@@ -124,7 +96,9 @@ import { CorrectionErrorsComponent } from '@features/own-llm/presentation/compon
               [level]="agent.lipSync.level()"
               [labels]="i18n.t().media.avatar"
               [name]="cv.avatar"
+              character="user"
             />
+            <!-- [2026-11-26 · pedido del usuario]: el muñeco «Aula» se cambia por el avatar del alumno (misma boca/parpadeo/estados) → sin la tarjeta pequeña «Tú» duplicada -->
             @if (vocab().length) {
               <div class="rounded-xl border border-border p-3">
                 <h2 class="title-overline mb-1 text-muted-foreground">
@@ -147,6 +121,14 @@ import { CorrectionErrorsComponent } from '@features/own-llm/presentation/compon
             }
           </div>
           <div class="min-w-0 space-y-4">
+            <!-- [2026-11-29 · pedido del usuario]: botón para iniciar/detener la voz de Aula (último turno del avatar) | aria-pressed (WAI-ARIA) -->
+            @if (lastAvatarTurn() >= 0) {
+              <button type="button" class="btn btn-outline btn-sm" [attr.aria-pressed]="agent.state() === 'speaking'"
+                (click)="agent.state() === 'speaking' ? agent.stopVoice() : agent.say(lastAvatarTurn())">
+                <aula-icon [name]="agent.state() === 'speaking' ? 'square' : 'volume-2'" />
+                {{ agent.state() === 'speaking' ? cv.stopVoice : cv.playVoice }}
+              </button>
+            }
             <aula-synced-transcript
               [lines]="lines()"
               [language]="s.language"
@@ -375,9 +357,6 @@ export default class AvatarConversationPage {
       sub?.unsubscribe(); // Cancela la petición HTTP en curso
     });
   });
-  protected readonly names = computed(() =>
-    Object.fromEntries(LANGUAGES.map((c) => [c, this.i18n.languageName(c)])),
-  );
   protected readonly currentTopic = computed(
     () => this.dialogues.topics.data()?.find((t) => t.id === this.topicId()) ?? null,
   );
@@ -431,7 +410,18 @@ export default class AvatarConversationPage {
       const id = this.id();
       if (id) void this.agent.load(id);
     });
+    // [Auto-inicio · 2026-11-27]: llegar con ?topic=… (sin sesión ni :id) abre la conversación de una vez | `untracked` (Angular): start() no crea dependencias
+    //   `autoStarted` evita iniciar dos sesiones si el effect se re-ejecuta | [Patrón]: Guard flag | [Principio]: Idempotencia
+    effect(() => {
+      if (this.topicId() && !this.id() && !this.autoStarted) {
+        this.autoStarted = true;
+        untracked(() => this.start());
+      }
+    });
   }
+  private autoStarted = false;
+  // [lastAvatarTurn · 2026-11-29]: índice del último turno de Aula (-1 si no hay) → lo que suena al pulsar «Escuchar» | `lastIndexOf` (ES5)
+  protected readonly lastAvatarTurn = computed(() => this.agent.turns().map((t) => t.speaker !== 'user').lastIndexOf(true));
 
   protected start(): void {
     void this.agent.start(this.topicId()!, this.language(), this.selectedLevel());

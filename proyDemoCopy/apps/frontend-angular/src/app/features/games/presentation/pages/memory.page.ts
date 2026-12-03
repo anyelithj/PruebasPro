@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, computed, inject, input } from '@angular/core';
 import { I18nService } from '@core/i18n/i18n.service';
+import { memoryPairs } from '../../domain/models/games';
 import { GamesFacade } from '../../application/games.facade';
 import { GameShellComponent } from '../components/game-shell.component';
 import { MemoryBoardComponent } from '../components/memory-board.component';
@@ -32,5 +33,9 @@ export default class MemoryPage {
   readonly lang = input<string>();
   readonly level = input<string>();
   readonly d = input<string>();
-  protected readonly items = computed(() => this.games.session()?.content.vocabulary ?? []);
+  // [2026-11-27]: solo las parejas que forman un tablero cuadrado (2·p = n×n cartas)
+  protected readonly items = computed(() => {
+    const v = this.games.session()?.content.vocabulary ?? [];
+    return v.slice(0, memoryPairs(v.length));
+  });
 }

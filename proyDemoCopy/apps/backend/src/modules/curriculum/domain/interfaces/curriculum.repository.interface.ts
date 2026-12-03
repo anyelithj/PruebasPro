@@ -41,6 +41,7 @@ export interface TopicGroup {
   approved: number; // Cuántos están publicados (aprobados) → estado del grupo en Gestión
   kinds: CurriculumItemKind[]; // Tipos presentes (vocabulario, frases…)
   emoji: string | null; // Primer emoji del vocabulario del tema (portada de la tarjeta)
+  image: string | null; // [2026-11-23 · diseño 38]: primera imagen del tema (portada con imagen; manda sobre el emoji)
 }
 
 // [Resultado paginado]: genérico reutilizable

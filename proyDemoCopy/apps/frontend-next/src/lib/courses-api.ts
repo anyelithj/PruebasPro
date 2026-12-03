@@ -33,16 +33,17 @@ export async function listCourses(
   });
 }
 
-// [Conteo público por idioma]: cursos publicados de cada grupo para la landing | [Patrón]: Facade + Graceful Degradation | [Principio]: SRP
-// `Promise.allSettled` (ES2020): un idioma que falle no tumba la página → ese idioma simplemente no muestra conteo
-export async function countPublishedByGroup(): Promise<Partial<Record<LanguageGroup, number>>> {
-  const results = await Promise.allSettled(
-    // `limit=1` (API): solo interesa `total`, no los cursos → respuesta mínima | sin `bearer`: GET /courses es @Public()
-    LANGUAGE_GROUPS.map((group) => apiFetch<PaginatedCoursesResponse>(`/courses?group=${group}&limit=1`)),
-  );
-  // `Object.fromEntries` (ES2019) + `flatMap` (ES2019): [grupo, total] solo de las respuestas exitosas
+// [Cursos públicos por idioma · 2026-11-19]: total + primeros cursos publicados de cada grupo → tarjetas con carrusel de la landing | [Patrón]: Facade + Graceful Degradation | [Principio]: SRP
+// `Promise.allSettled` (ES2020): un idioma que falle no tumba la página → ese idioma sale sin conteo ni carrusel | sin `bearer`: GET /courses es @Public() (solo publicados)
+export interface GroupCourses {
+  total: number;
+  courses: PaginatedCoursesResponse["data"];
+}
+export async function publishedByGroup(limit = 10): Promise<Partial<Record<LanguageGroup, GroupCourses>>> {
+  const results = await Promise.allSettled(LANGUAGE_GROUPS.map((group) => apiFetch<PaginatedCoursesResponse>(`/courses?group=${group}&limit=${limit}`)));
+  // `Object.fromEntries` + `flatMap` (ES2019): [grupo, { total, cursos }] solo de las respuestas exitosas
   return Object.fromEntries(
-    results.flatMap((r, i) => (r.status === "fulfilled" ? [[LANGUAGE_GROUPS[i], r.value.total]] : [])),
+    results.flatMap((r, i) => (r.status === "fulfilled" ? [[LANGUAGE_GROUPS[i], { total: r.value.total, courses: r.value.data }]] : [])),
   );
 }
 
@@ -169,4 +170,29 @@ export async function completeMaterial(courseId: string, materialId: string): Pr
 // [completeTopic · 2026-10-25]: subtema del temario estudiado (o desmarcado) → { completedTopics, progress }
 export async function completeTopic(courseId: string, topic: string, done: boolean): Promise<{ completedTopics: string[]; progress: number }> {
   return apiFetch(`/courses/${encodeURIComponent(courseId)}/materials/topics/complete`, { method: "POST", body: { topic, done }, bearer: await withBearer() });
+}
+
+// [catalogSummary · 2026-11-19]: cifras públicas de la landing (niveles MCER y planes) calculadas de los cursos PUBLICADOS de la BD | [Patrón]: Facade + Graceful Degradation
+// `isFree`/`price`/`currency`/`category` de cada curso → cursos por nivel, gratuitos, de pago y precio mínimo · sin backend → `null` (la landing pinta solo textos)
+// ponytail: una página de 100 (máximo del DTO); con más de 100 cursos publicados, añadir un endpoint de agregados en NestJS
+export interface CatalogSummary {
+  byLevel: Record<string, number>;
+  free: number;
+  paid: number;
+  minPrice: { amount: number; currency: string } | null;
+}
+export async function catalogSummary(): Promise<CatalogSummary | null> {
+  try {
+    const { data } = await apiFetch<PaginatedCoursesResponse>("/courses?limit=100");
+    const paid = data.filter((c) => !c.isFree && Number(c.price) > 0);
+    const cheapest = paid.reduce<(typeof paid)[number] | null>((m, c) => (!m || Number(c.price) < Number(m.price) ? c : m), null);
+    return {
+      byLevel: data.reduce<Record<string, number>>((acc, c) => ({ ...acc, [c.category]: (acc[c.category] ?? 0) + 1 }), {}),
+      free: data.length - paid.length,
+      paid: paid.length,
+      minPrice: cheapest ? { amount: Number(cheapest.price), currency: cheapest.currency } : null,
+    };
+  } catch {
+    return null;
+  }
 }

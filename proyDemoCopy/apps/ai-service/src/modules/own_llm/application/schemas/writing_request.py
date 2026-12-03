@@ -12,9 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field
 # [Alcance · RF-144]: los 7 idiomas de la plataforma y los 6 niveles MCER (mismos valores que packages/shared-schemas) | [Principio]: OCP
 WritingLanguage = Literal["en", "fr", "de", "es", "pt", "zh", "ru"]
 WritingLevel = Literal["A1", "A2", "B1", "B2", "C1", "C2"]
-# [Modelo propio]: idiomas con los que se ajustó (QLoRA) el corrector propio; el resto lo corrige el modelo base con el MISMO prompt
-# Añadir un idioma aquí = incluir sus errores aprobados en el dataset (training/writing_corrector) y reentrenar
-OWN_MODEL_LANGUAGES: tuple[str, ...] = ("en",)
+# [Modelo propio · Paso 1 del enrutador]: qué idiomas usa el LLM propio ya NO se decide aquí → config/languages.json (estado por tarea e idioma)
 
 SUPPORTED_LANGUAGES: tuple[str, ...] = get_args(WritingLanguage)
 SUPPORTED_LEVELS: tuple[str, ...] = get_args(WritingLevel)

@@ -107,7 +107,7 @@ export function TextImport({ language = "en", onText, label = "Importar contenid
     form.append("file", file);
     form.append("language", language);
     // `test` (RegExp): audio/video tardan más (Whisper en CPU) → aviso honesto
-    void run(form, false, /^(audio|video)\//.test(file.type) ? `Transcribiendo «${file.name}» (puede tardar unos minutos)…` : `Leyendo «${file.name}»…`, { name: file.name, kind: "file" });
+    void run(form, false, /^(audio|video)\//.test(file.type) ? `Transcribiendo «${file.name}»…` : `Leyendo «${file.name}»…`, { name: file.name, kind: "file" });
   };
 
   return (

@@ -11,7 +11,13 @@ export interface QuizFilterParams {
   status?: string;
   language?: string;
   tab?: string; // Admin: pestaña «examenes» de /admin/users
+  kind?: string; // [2026-11-26 · pedido del usuario «falta el filtro Tipo»]: practice | final | level
 }
+
+// [EXAM_KINDS · 2026-11-26]: «Tipo» de examen = MISMOS textos que las tarjetas de /quiz | [Patrón]: Lookup Table | [Principio]: SSOT
+export const EXAM_KINDS = [{ value: "practice", label: "Práctica" }, { value: "final", label: "Final de curso" }, { value: "level", label: "Examen Nivel" }] as const;
+// [examKindParam]: valor del filtro validado → el backend recibe solo practice/final/level o «all» | Función pura
+export const examKindParam = (k?: string): "practice" | "final" | "level" | "all" => (EXAM_KINDS.some((x) => x.value === k) ? (k as "practice" | "final" | "level") : "all");
 
 const DIFFICULTIES = [{ value: "easy", label: "Fácil" }, { value: "medium", label: "Media" }, { value: "hard", label: "Difícil" }]; // Valores del enum Difficulty de NestJS | [Patrón]: Lookup Table
 const STATUSES = [{ value: "published", label: "Publicado" }, { value: "draft", label: "Borrador" }];
@@ -19,7 +25,7 @@ const STATUSES = [{ value: "published", label: "Publicado" }, { value: "draft", 
 export function QuizFilters({ sp, pathname, activeLanguage }: { sp: QuizFilterParams; pathname: string; activeLanguage?: string }) {
   // [hrefFor]: conserva los filtros y vuelve a la página 1 | `Object.fromEntries` (ES2019): sin claves vacías → URL limpia
   const query = (patch: Partial<QuizFilterParams>) =>
-    Object.fromEntries(Object.entries({ search: sp.search, difficulty: sp.difficulty, category: sp.category, status: sp.status, tab: sp.tab, ...patch }).filter(([, v]) => v)) as Record<string, string>;
+    Object.fromEntries(Object.entries({ search: sp.search, kind: sp.kind, difficulty: sp.difficulty, category: sp.category, status: sp.status, tab: sp.tab, ...patch }).filter(([, v]) => v)) as Record<string, string>;
   return (
     <FilterPanel
       label="Filtros de exámenes"
@@ -28,11 +34,12 @@ export function QuizFilters({ sp, pathname, activeLanguage }: { sp: QuizFilterPa
       search={{ value: sp.search, placeholder: "Tema o palabra clave…" }}
       // «Nivel» = dificultad (el examen no guarda nivel MCER) · «Habilidad» = categoría
       selects={[
+        { name: "kind", label: "Tipo", value: sp.kind, all: "Todos", options: EXAM_KINDS }, // [2026-11-26]: Práctica · Final de curso · Examen Nivel
         { name: "difficulty", label: "Nivel", value: sp.difficulty, all: "Todos", options: DIFFICULTIES },
         { name: "category", label: "Habilidad", value: sp.category, all: "Todas", options: CATEGORIES.map((c) => ({ value: c.value, label: c.label })) },
         { name: "status", label: "Estado", value: sp.status, all: "Todos", options: STATUSES },
       ]}
-      chips={<LanguageChips active={activeLanguage} hrefFor={(language) => ({ pathname, query: query({ language }) })} allLabel="Todos" label="Idioma" />}
+      chips={<LanguageChips fill active={activeLanguage} hrefFor={(language) => ({ pathname, query: query({ language }) })} allLabel="Todos" label="Idioma" />}
     />
   );
 }

@@ -58,7 +58,8 @@ export function fetchTopicTitle(topic: string, language: string): Promise<Title 
 export const __resetTopicTitles = (): void => titles.clear();
 
 // [compact · 2026-11-13]: filas de tablas → solo el título en el idioma estudiado (sin IPA ni audio; el detalle del tema los muestra)
-export function TopicTitle({ topic, language, className = "", compact = false }: { topic: string; language: string; className?: string; compact?: boolean }) {
+// [large · 2026-11-24]: cabecera del tema → texto e IPA más grandes
+export function TopicTitle({ topic, language, className = "", compact = false, large = false }: { topic: string; language: string; className?: string; compact?: boolean; large?: boolean }) {
   const [title, setTitle] = useState<Title | null>(null);
 
   useEffect(() => {
@@ -77,20 +78,21 @@ export function TopicTitle({ topic, language, className = "", compact = false }:
   const lang = untranslated ? "es" : language;
   if (compact) return untranslated ? null : <span className={`block text-xs font-normal text-muted-foreground ${className}`} lang={lang}>{title.text}</span>;
   return (
-    <p className={`flex flex-wrap items-center gap-x-2 gap-y-1 text-sm ${className}`}>
-      <span className="font-bold text-tone-brand" lang={lang}>
+    <p className={`flex flex-wrap items-center gap-x-2 gap-y-1 ${large ? "text-lg" : "text-sm"} ${className}`}>
+      {/* [2026-11-24 · pedido del usuario]: texto en el idioma en GRIS; la IPA queda azul (regla global [lang$="-fonipa"] de globals.css) */}
+      <span className="font-semibold text-muted-foreground" lang={lang}>
         {title.text}
       </span>
       {title.ipa && (
-        <span className="eeg-mono text-xs text-muted-foreground" lang={`${language}-fonipa`}>
+        <span className={`eeg-mono text-muted-foreground ${large ? "text-base" : "text-xs"}`} lang={`${language}-fonipa`}>
           {title.ipa.startsWith("/") ? title.ipa : `/${title.ipa}/`}
         </span>
       )}
       {/* [Fix 2026-10-28 · /api/audio 503]: sin traducción el texto es el tema en ESPAÑOL con palabras del idioma estudiado («El verbo être») → se pedía GET /api/audio?language=es
           (voz española leyendo francés: pronunciación incorrecta y, con el motor ocupado, 503 en consola). Solo se ofrece audio del texto ya en el idioma estudiado */}
       {!untranslated && <SpeakButton text={title.text} lang={lang} label={`Escuchar «${title.text}»`} />}
-      {/* [2026-10-27]: sin traducción (servicio de idiomas caído → el backend devuelve el tema tal cual) no se repite «La familia · La familia» */}
-      {language !== "es" && !untranslated && <span className="text-muted-foreground">· {title.translationEs}</span>}
+      {/* [2026-11-28 · pedido del usuario «el texto en español sale duplicado en los encabezados»]: sin «· La familia» → todas las cabeceras muestran el título
+          en español (h1 o select) y debajo SOLO el título en el idioma con su IPA y audio | [Principio]: diseño uniforme (mismo formato que Frases) */}
     </p>
   );
 }

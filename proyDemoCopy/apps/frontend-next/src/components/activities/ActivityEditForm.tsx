@@ -2,7 +2,7 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { Plus } from "lucide-react";
-import { updateActivityAction } from "@/app/(portal)/admin/activities/actions";
+import { regenerateEntryAction, updateActivityAction } from "@/app/(portal)/admin/activities/actions";
 import { ACTIVITY_KINDS, draftOrigin, fieldApplies, polyLangs, validateDraft, type ActivityDraft, type CreatableKind, type Entry, type KindContext } from "@/lib/activity-kinds";
 import { LEVEL_OPTIONS } from "@/lib/languages";
 import { ResultDialog, useResultDialog } from "@/components/shared/ResultDialog"; // [2026-10-28]: MISMO modal de resultado que «Editar recurso» (antes toast + redirección inmediata)
@@ -96,7 +96,7 @@ export function ActivityEditForm({ kind, id, initial, ctx: initialCtx, languageN
       </Step>
 
       <Step n={2} title={`${s.entriesTitle} (${draft.entries.length})`} hint="Cambia, añade o quita filas. Al guardar solo se envía lo que cambió.">
-        <DraftEditor strategy={strategy} meta={draft.meta} entries={draft.entries} onChange={(entries) => setDraft((d) => ({ ...d, entries }))} />
+        <DraftEditor strategy={strategy} meta={draft.meta} entries={draft.entries} onChange={(entries) => setDraft((d) => ({ ...d, entries }))} onRegenerate={strategy.regenerate ? (entry, entries) => regenerateEntryAction(kind, draft.title, draft.meta, entry, entries).then((r) => (r.ok ? r.entry : null)) : undefined} /* [2026-11-27]: «Regenerar con IA» por fila (Server Action) */ />
         <button type="button" className="btn btn-outline w-fit" onClick={() => setDraft((d) => ({ ...d, entries: [...d.entries, withUid(s.emptyEntry())] }))}>
           <Plus aria-hidden className="size-4" /> Añadir {s.entryLabel.toLowerCase()}
         </button>

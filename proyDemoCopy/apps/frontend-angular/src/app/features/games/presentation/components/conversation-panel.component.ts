@@ -12,7 +12,7 @@ import type { Objective } from '../../domain/models/games';
 import { ChatTurnsComponent } from './chat-turns.component';
 import { TurnTimerComponent } from './turn-timer.component';
 // [ConversationPanelComponent · Presentación · Sprint 8.9]: conversación con el agente con objetivos visibles (role-play), cuenta regresiva opcional (debate, historia) y entrada por texto o voz (tabú) | [Patrón]: Composite (chat + objetivos + entrada) + Facade (GameAgentFacade / SpeechFacade) | [Principio]: DRY (7 juegos contra el agente comparten el panel) + SRP | [Paradigma]: Declarativo + Reactivo
-// [A11y]: objetivos con estado en texto («Cumplido» / «Pendiente») además del icono, campo con etiqueta, Ctrl+Enter envía · [Responsive]: objetivos arriba en móvil, a la derecha desde lg
+// [A11y]: objetivos con estado en texto («Cumplido» / «Pendiente») además del icono, campo con etiqueta, Enter envía (2026-11-27) · [Responsive]: objetivos arriba en móvil, a la derecha desde lg
 
 @Component({
   selector: 'aula-conversation-panel',
@@ -49,17 +49,20 @@ import { TurnTimerComponent } from './turn-timer.component';
             <label class="block text-sm font-semibold" for="agent-message">{{
               tx.yourAnswer
             }}</label>
-            <div class="flex flex-wrap items-start gap-2">
-              <textarea
+            <!-- [Fix 2026-11-27 · campo y «Enviar» desalineados]: <input> de una línea con la MISMA altura que .btn (h-10 = --btn-h) y \`items-center\` (Tailwind)
+                 · Enter envía de forma nativa (submit del <form>, HTML) · [A11y]: etiqueta asociada por \`for\`/\`id\` -->
+            <div class="flex flex-wrap items-center gap-2">
+              <input
                 id="agent-message"
-                class="control min-w-0 flex-1"
-                rows="2"
+                type="text"
+                class="control h-10 min-w-0 flex-1"
+                autocomplete="off"
+                enterkeyhint="send"
                 [attr.lang]="language()"
                 [value]="draft()"
                 (input)="draft.set($any($event.target).value)"
-                (keydown.control.enter)="send()"
                 [disabled]="agent.thinking()"
-              ></textarea>
+              />
               <div class="flex items-center gap-2">
                 @if (turnSeconds()) {
                   <aula-turn-timer

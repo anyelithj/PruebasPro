@@ -9,7 +9,8 @@ import type { ReadingSentence } from '../../domain/models/reading';
   selector: 'aula-reading-translation-pane',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div lang="es" class="space-y-4 text-base leading-relaxed">
+    <!-- [2026-11-18]: text-lg = mismo tamaño que la columna del original (antes text-base, se veía más pequeña) -->
+    <div lang="es" class="space-y-4 text-lg leading-relaxed">
       @for (para of paragraphs(); track $index) {
         <p [class]="verse() ? 'space-y-0' : ''">
           @for (s of para; track s.id) {

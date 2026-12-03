@@ -1,12 +1,14 @@
 import { VERIFY_PREFIX } from "@/config/angular"; // [Caso E]: ruta única de verificación pública
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Award, FileCheck2, GraduationCap, Plus } from "lucide-react";
+import { Award, BadgeCheck, Download, FileCheck2, GraduationCap, Plus } from "lucide-react";
+import { Tip } from "@/components/ui/tooltip"; // [2026-11-18]: texto de los botones de solo icono (PDF · Verificar) al pasar el ratón o enfocar
 import { getCurrentUserPayload } from "@/lib/auth";
 import { getCertificateTemplate, getExamAttempts, getExamManage, getIssuedCertificates } from "@/lib/quiz-api";
 import { languageLabel } from "@/lib/languages";
 import { toPortalRole } from "@/components/portal/portal-role";
 import { ManagementHeader } from "@/components/portal/ManagementHeader";
+import { CertificateStatsCards } from "@/components/admin/ManagementStats"; // [2026-11-20]: fila de KPIs de la sección
 import { RememberReturn } from "@/components/shared/RememberReturn";
 import { RowActions } from "@/components/admin/RowActions"; // MISMOS botones Ver · Editar · Eliminar que Cursos, Exámenes, Recursos y Actividades
 import { FilterField, FilterPanel } from "@/components/admin/FilterPanel"; // MISMO panel de filtros que el resto de Gestión
@@ -28,6 +30,7 @@ type View = "emitidos" | "alumnos" | "examenes";
 interface SearchParams {
   vista?: string;
   page?: string;
+  size?: string; // [2026-11-22]: filas por página («Mostrar [10 ▾]»)
   curso?: string; // Curso recién creado → se resalta en «Exámenes finales»
   // Emitidos
   search?: string;
@@ -105,7 +108,7 @@ export default async function AdminCertificatesPage(props: { searchParams: Promi
   const examRows = courses.filter((r) => has(`${r.courseTitle} ${r.language ?? ""} ${r.cefrLevel ?? ""}`, sp.examen) && (!sp.estadoExamen || r.state === sp.estadoExamen));
   const studentRows = attempts.filter((a) => !sp.cierre || closureOf(a) === sp.cierre);
   const list = view === "emitidos" ? certs : view === "alumnos" ? studentRows : examRows;
-  const pg = paginate<IssuedCertificate | ExamAttemptRow | ExamManageRow>(list, sp.page);
+  const pg = paginate<IssuedCertificate | ExamAttemptRow | ExamManageRow>(list, sp.page, sp.size);
   const Icon = VIEWS[view].icon;
 
   // [Barra]: resumen + contador a la izquierda y UN botón primario a la derecha (como «Crear curso/recurso/actividad»)
@@ -130,6 +133,21 @@ export default async function AdminCertificatesPage(props: { searchParams: Promi
       <Link href="/quiz/create" className="btn btn-primary"><Plus aria-hidden className="size-4" /> Crear examen</Link>
     );
 
+  // [Pestañas de vista · 2026-11-23]: en su PROPIO contenedor `surface`, debajo del panel de filtros (Buscar · Estado · Curso · Desde · Hasta)
+  // Chips con icono y aria-current (navegables sin JS) | [Principio]: DRY (un solo nodo para las tres vistas) + SRP (navegar ≠ filtrar)
+  const viewTabs = (
+    <nav aria-label="Vista de certificados" className="flex flex-wrap gap-1.5 [&>*]:flex-1 [&>*]:justify-center">
+      {(Object.keys(VIEWS) as View[]).map((k) => {
+        const I = VIEWS[k].icon;
+        return (
+          <Link key={k} href={href({}, { vista: k })} aria-current={k === view ? "page" : undefined} className="chip">
+            <I aria-hidden className="size-4" /> {VIEWS[k].label}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+
   return (
     <div className="w-full space-y-5 py-4">
       <RememberReturn memo="certificates" />
@@ -146,17 +164,8 @@ export default async function AdminCertificatesPage(props: { searchParams: Promi
         </div>
       </div>
 
-      {/* [Pestañas]: chips con icono y aria-current (navegables sin JS), como las secciones de Actividades */}
-      <nav aria-label="Vista de certificados" className="flex flex-wrap gap-1.5">
-        {(Object.keys(VIEWS) as View[]).map((k) => {
-          const I = VIEWS[k].icon;
-          return (
-            <Link key={k} href={href({}, { vista: k })} aria-current={k === view ? "page" : undefined} className="chip">
-              <I aria-hidden className="size-4" /> {VIEWS[k].label}
-            </Link>
-          );
-        })}
-      </nav>
+      {/* [Resumen · 2026-11-20]: 4 tarjetas KPI (diseño docs/03, como Exámenes) encima de los filtros · datos de la BD */}
+      <CertificateStatsCards />
 
       {failed.length > 0 && (
         <p role="alert" className="rounded-lg border border-tone-danger-line bg-tone-danger-soft p-4 text-tone-danger">
@@ -203,6 +212,8 @@ export default async function AdminCertificatesPage(props: { searchParams: Promi
           selects={[{ name: "estadoExamen", label: "Estado", value: sp.estadoExamen, all: "Todos", options: (Object.keys(STATE) as ExamManageRow["state"][]).map((k) => ({ value: k, label: STATE[k].text })) }]}
         />
       )}
+      {/* [Vistas · 2026-11-23]: contenedor propio debajo de los filtros | `surface` (globals.css): mismo fondo/borde que FilterPanel */}
+      <div className="surface p-3">{viewTabs}</div>
 
       {view === "examenes" && fresh && !fresh.quizId && (
         <p role="status" className="rounded-lg border border-tone-info-line bg-tone-info-soft px-4 py-3 text-tone-info">
@@ -308,7 +319,7 @@ export default async function AdminCertificatesPage(props: { searchParams: Promi
           </table>
         </div>
       )}
-      <Pagination page={pg.page} pages={pg.pages} pathname="/admin/certificados" query={{ ...sp }} />
+      <Pagination page={pg.page} pages={pg.pages} total={pg.total} size={pg.size} pathname="/admin/certificados" query={{ ...sp }} />
     </div>
   );
 }
@@ -341,18 +352,28 @@ function CertRow({ c, isAdmin }: { c: IssuedCertificate; isAdmin: boolean }) {
         )}
       </td>
       <td className={td}>
-        <div className="flex flex-wrap items-center gap-2">
+        {/* [2026-11-18]: todas las acciones en UNA fila (flex-nowrap), como iconos con tooltip */}
+        <div className="flex flex-nowrap items-center gap-2">
           <RowActions
             title={`${c.code} · ${c.recipientName}`}
             viewHref={`/admin/certificados/${c.id}`}
-            editHref={isAdmin ? `/admin/certificados/${c.id}#reissue-h` : `/admin/certificados?vista=alumnos&alumno=${encodeURIComponent(c.recipientName)}`}
+            editHref={isAdmin ? `/admin/certificados/${c.id}/editar` : `/admin/certificados?vista=alumnos&alumno=${encodeURIComponent(c.recipientName)}`}
             onDelete={c.status !== "revoked" && !(!isAdmin && c.revokeRequestReason) ? revokeRowAction.bind(null, c.id, isAdmin) : undefined}
             deleteLabel={isAdmin ? "Revocar" : "Solicitar revocación"}
             deleteTitle={isAdmin ? `Revocar «${c.code}» · definitivo y público en la verificación` : `Solicitar revocación de «${c.code}» al administrador`}
             deleteReason={isAdmin ? { label: "Motivo de la revocación", min: 3 } : { label: "Justificación académica (p. ej. trampa en el examen final)", min: 10 }}
           />
-          <a href={`/api/certificates/${c.id}/pdf`} className="btn btn-outline btn-sm" download>PDF</a>
-          <a href={`${VERIFY_PREFIX}/${encodeURIComponent(c.code)}`} target="_blank" rel="noopener noreferrer" className="btn btn-ghost btn-sm">Verificar</a>
+          {/* [2026-11-18 · Iconos]: PDF (descarga) y Verificar (página pública, pestaña nueva) | nombre accesible en aria-label · texto en el tooltip (Tip, Radix) */}
+          <Tip label="Descargar PDF">
+            <a href={`/api/certificates/${c.id}/pdf`} className="btn btn-outline btn-sm size-8 px-0!" aria-label={`Descargar PDF: ${c.code}`} download>
+              <Download aria-hidden className="size-4" />
+            </a>
+          </Tip>
+          <Tip label="Verificar (abre en otra pestaña)">
+            <a href={`${VERIFY_PREFIX}/${encodeURIComponent(c.code)}`} target="_blank" rel="noopener noreferrer" className="btn btn-outline btn-sm size-8 px-0!" aria-label={`Verificar: ${c.code} (abre en otra pestaña)`}>
+              <BadgeCheck aria-hidden className="size-4" />
+            </a>
+          </Tip>
         </div>
       </td>
     </tr>

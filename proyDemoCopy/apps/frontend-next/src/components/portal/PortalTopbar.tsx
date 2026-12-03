@@ -1,7 +1,8 @@
 "use client"; // [Next.js]: Client Component → menús interactivos, carrito y notificaciones
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Bell, ChevronDown, CreditCard, GraduationCap, ShoppingCart, TrendingUp, UserRound, Wallet } from "lucide-react";
+import { Bell, CheckCheck, ChevronDown, CreditCard, GraduationCap, Settings2, ShoppingCart, TrendingUp, UserRound, Wallet, X } from "lucide-react";
+import { asCategory, CATEGORY_META, relativeTime, type NotificationCategory } from "@/lib/notification-categories"; // [2026-11-22 · diseños 58/43]: icono, tono y tiempo relativo
 import { useCart } from "@/hooks/useCart";
 import { NOTIFICATIONS_STREAM, useSSE } from "@/hooks/useSSE"; // [Sprint 6.2]: avisos en tiempo real por Server-Sent Events
 import { fmt, INTL_LOCALE } from "@aula/shared-i18n";
@@ -28,6 +29,7 @@ interface NotificationItem {
   body: string;
   isRead: boolean;
   createdAt: string;
+  category?: string; // [2026-11-22]: la calcula NestJS al publicar (avisos antiguos: rellenados por la migración)
   payload?: { href?: string } | null;
 }
 
@@ -46,6 +48,7 @@ function NotificationsMenu() {
   const { t, locale } = usePreferences();
   const [data, setData] = useState<{ items: NotificationItem[]; unread: number } | null>(null);
   const [error, setError] = useState(false);
+  const [tab, setTab] = useState<"all" | "unread" | NotificationCategory>("all"); // [2026-11-22]: pestaña activa (filtra las últimas cargadas)
 
   // [load]: GET al BFF | `useCallback` (React): referencia estable para el efecto y para onOpen
   const load = useCallback(async () => {
@@ -84,7 +87,31 @@ function NotificationsMenu() {
     await load();
   };
 
+  // [markOne · RF-152]: al pulsar un aviso no leído se marca leído (optimista: punto azul y contador cambian al instante) | PATCH por la ruta comodín del BFF → NestJS /notifications/:id/read
+  // `encodeURIComponent` (Web API): el id nunca altera la ruta · `keepalive` (Fetch): la petición termina aunque el clic navegue a otra página
+  const markOne = (n: NotificationItem) => {
+    if (n.isRead) return;
+    setData((prev) => prev && { items: prev.items.map((i) => (i.id === n.id ? { ...i, isRead: true } : i)), unread: Math.max(0, prev.unread - 1) });
+    void fetch(`/api/notifications/${encodeURIComponent(n.id)}/read`, { method: "PATCH", keepalive: true }).catch(() => void load()); // Si falla, recarga el estado real del servidor
+  };
+
+  // [dismiss · 2026-11-22]: «Descartar» = DELETE /notifications/:id (solo propias: NestJS filtra por userId) · optimista
+  const dismiss = (n: NotificationItem) => {
+    setData((prev) => prev && { items: prev.items.filter((i) => i.id !== n.id), unread: Math.max(0, prev.unread - (n.isRead ? 0 : 1)) });
+    void fetch(`/api/notifications/${encodeURIComponent(n.id)}`, { method: "DELETE", keepalive: true }).catch(() => void load());
+  };
+
   const unread = data?.unread ?? 0;
+  const items = data?.items ?? [];
+  // [Pestañas · diseño 58]: Todas · No leídas · una por categoría PRESENTE en las cargadas (con su número) | `Map` (ES2015) conserva el orden de aparición
+  const byCat = new Map<NotificationCategory, number>();
+  for (const n of items) byCat.set(asCategory(n.category), (byCat.get(asCategory(n.category)) ?? 0) + 1);
+  const tabs: Array<{ key: typeof tab; label: string; n: number }> = [
+    { key: "all", label: t.topbar.tabAll, n: items.length },
+    { key: "unread", label: t.topbar.tabUnread, n: items.filter((n) => !n.isRead).length },
+    ...[...byCat].map(([key, n]) => ({ key, label: t.topbar.categories[key], n })),
+  ];
+  const shown = items.filter((n) => tab === "all" || (tab === "unread" ? !n.isRead : asCategory(n.category) === tab));
   return (
     <Dropdown
       label={`${t.topbar.notifications}${unread ? ` (${unread})` : ""}`}
@@ -92,57 +119,89 @@ function NotificationsMenu() {
       triggerClassName="size-9 justify-center"
       badge={<CountBadge n={unread} />}
       panelRole="dialog"
-      panelClassName="w-80 max-w-[calc(100vw-2rem)]"
+      panelClassName="w-96 max-w-[calc(100vw-2rem)]"
       onOpen={() => void load()}
     >
       {(close) => (
         <div>
-          <div className="flex items-center justify-between border-b border-border px-4 py-2.5">
+          {/* [Cabecera · diseño 58]: título + «N nuevas» · «Marcar leídas» · ajustes (preferencias) */}
+          <div className="flex items-center gap-2 border-b border-border px-4 py-2.5">
             <b className="text-sm">{t.topbar.notifications}</b>
-            {unread > 0 && (
-              <button type="button" onClick={() => void markAll()} className="text-[11px] font-semibold text-primary hover:underline">
-                {t.topbar.markAllRead}
-              </button>
-            )}
+            {unread > 0 && <span className="rounded-full bg-primary px-2 py-0.5 text-[10px] font-bold text-primary-foreground">{fmt(t.topbar.newCount, { n: unread })}</span>}
+            <span className="ml-auto flex items-center gap-1">
+              {unread > 0 && (
+                <button type="button" onClick={() => void markAll()} className="inline-flex items-center gap-1 rounded-md px-1.5 py-1 text-[11px] font-semibold text-primary hover:bg-muted" title={t.topbar.markAllRead} aria-label={t.topbar.markAllRead}>
+                  <CheckCheck aria-hidden className="size-3.5" /> {t.topbar.markRead}
+                </button>
+              )}
+              <a href="/notificaciones?preferencias=1" onClick={close} className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-muted" aria-label={t.topbar.preferences} title={t.topbar.preferences}>
+                <Settings2 aria-hidden className="size-4" />
+              </a>
+            </span>
           </div>
+          {/* [Pestañas]: botones con aria-pressed (filtran la lista cargada) | flex-wrap → sin scroll horizontal en móvil */}
+          {items.length > 0 && (
+            <div role="group" aria-label={t.topbar.notifications} className="flex flex-wrap gap-1 border-b border-border px-3 py-2">
+              {tabs.map((x) => (
+                <button key={x.key} type="button" aria-pressed={tab === x.key} onClick={() => setTab(x.key)} className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${tab === x.key ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}>
+                  {x.label} <span className="opacity-80">{x.n}</span>
+                </button>
+              ))}
+            </div>
+          )}
           {error ? (
             <p className="px-4 py-6 text-center type-meta text-tone-danger">{t.topbar.notificationsError}</p>
-          ) : !data?.items.length ? (
+          ) : !shown.length ? (
             <p className="px-4 py-6 text-center type-meta text-muted-foreground">{t.topbar.noNotifications}</p>
           ) : (
-            <ul className="max-h-80 overflow-y-auto">
-              {data.items.map((n) => {
-                // `toLocaleString` (ECMA-402): fecha en el formato del idioma activo
-                const body = (
-                  <>
-                    <span className="flex items-center gap-1.5 text-xs font-semibold">
-                      {!n.isRead && <span className="size-2 shrink-0 rounded-full bg-primary" aria-label="no leída" />}
-                      {n.title}
-                    </span>
-                    <span className="mt-0.5 block text-[11px] text-muted-foreground">{n.body}</span>
-                    <time dateTime={n.createdAt} className="mt-1 block text-[10px] text-muted-foreground">
-                      {new Date(n.createdAt).toLocaleString(INTL_LOCALE[locale])}
-                    </time>
-                  </>
-                );
+            <ul className="max-h-96 overflow-y-auto">
+              {shown.map((n) => {
+                const cat = asCategory(n.category);
+                const { icon: Icon, tone } = CATEGORY_META[cat];
+                // [Seguridad]: solo rutas internas ("/…", nunca "//dominio") → sin open redirect desde un aviso
+                const href = n.payload?.href?.startsWith("/") && !n.payload.href.startsWith("//") ? n.payload.href : null;
                 return (
-                  <li key={n.id} className="border-b border-border last:border-0">
-                    {n.payload?.href ? (
-                      <Link href={n.payload.href} onClick={close} className="block px-4 py-2.5 text-foreground hover:bg-muted">
-                        {body}
-                      </Link>
-                    ) : (
-                      <div className="px-4 py-2.5">{body}</div>
-                    )}
+                  // [Aviso · diseño 58]: icono de la categoría · título + punto de no leída · cuerpo · «hace 10 min · Categoría» · Abrir / Descartar
+                  <li key={n.id} className={`flex gap-3 border-b border-border px-4 py-3 last:border-0 ${n.isRead ? "" : "bg-tone-brand-soft/40"}`}>
+                    <span aria-hidden className={`grid size-9 shrink-0 place-items-center rounded-full ${tone}`}><Icon className="size-4" /></span>
+                    <div className="min-w-0 flex-1">
+                      <p className="flex items-start gap-1.5 text-xs font-semibold">
+                        {/* [Título pulsable]: con destino → enlace (marca leído y navega) · sin destino → botón que marca leído (teclado + lector de pantalla) */}
+                        {href ? (
+                          <Link href={href} onClick={() => (markOne(n), close())} className="min-w-0 flex-1 text-left hover:underline">{n.title}</Link>
+                        ) : (
+                          <button type="button" onClick={() => markOne(n)} className="min-w-0 flex-1 text-left hover:underline">{n.title}</button>
+                        )}
+                        {!n.isRead && <span className="mt-1 size-2 shrink-0 rounded-full bg-primary" aria-label="no leída" />}
+                      </p>
+                      <p className="mt-0.5 text-[11px] text-muted-foreground">{n.body}</p>
+                      <p className="mt-1 font-mono text-[10px] text-muted-foreground">
+                        {/* `title` con la fecha completa (ECMA-402) · el texto visible es relativo */}
+                        <time dateTime={n.createdAt} title={new Date(n.createdAt).toLocaleString(INTL_LOCALE[locale])}>{relativeTime(n.createdAt, INTL_LOCALE[locale])}</time> · {t.topbar.categories[cat]}
+                      </p>
+                      <p className="mt-1.5 flex flex-wrap gap-2">
+                        {href && (
+                          <Link href={href} onClick={() => (markOne(n), close())} tabIndex={-1} aria-hidden className="rounded-md bg-primary px-2 py-0.5 text-[11px] font-semibold text-primary-foreground hover:opacity-90">
+                            {t.topbar.open}
+                          </Link>
+                        )}
+                        <button type="button" onClick={() => dismiss(n)} className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-semibold text-muted-foreground hover:bg-muted" aria-label={fmt(t.topbar.dismissLabel, { title: n.title })}>
+                          <X aria-hidden className="size-3" /> {t.topbar.dismiss}
+                        </button>
+                      </p>
+                    </div>
                   </li>
                 );
               })}
             </ul>
           )}
           {/* [Bandeja completa]: pantalla Angular /notificaciones (rewrite) → <a> con navegación completa, no <Link> */}
-          <a href="/notificaciones" onClick={close} className="block border-t border-border px-4 py-2.5 text-center text-xs font-semibold text-primary hover:bg-muted">
-            {t.topbar.viewAll}
-          </a>
+          <div className="flex items-center justify-between border-t border-border px-4 py-2.5 text-xs font-semibold">
+            <a href="/notificaciones" onClick={close} className="text-primary hover:underline">{t.topbar.history} →</a>
+            <a href="/notificaciones?preferencias=1" onClick={close} className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground">
+              <Settings2 aria-hidden className="size-3.5" /> {t.topbar.preferences}
+            </a>
+          </div>
         </div>
       )}
     </Dropdown>
@@ -263,7 +322,7 @@ function ProfileMenu({ user }: { user: TopbarUser }) {
 // [Responsive]: móvil → fila 1: hamburguesa + iconos, fila 2: buscador a todo el ancho (`order-last basis-full`) · desde sm todo en una fila
 export function PortalTopbar({ user }: { user: TopbarUser }) {
   return (
-    <header className="sticky top-0 z-30 -mx-4 mb-2 flex flex-wrap items-center gap-2 border-b border-border bg-background/90 px-4 py-3 backdrop-blur md:-mx-8 md:px-8">
+    <header data-portal-topbar className="sticky top-0 z-30 -mx-4 mb-2 flex flex-wrap items-center gap-2 border-b border-border bg-background/90 px-4 py-3 backdrop-blur md:-mx-8 md:px-8">
       <MobileNavButton />
       <TopbarSearch className="order-last basis-full sm:order-none sm:basis-auto sm:flex-1 md:max-w-sm" />
       <div className="ml-auto flex items-center gap-1.5">

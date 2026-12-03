@@ -14,6 +14,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Response
 
 from src.modules.feedback.infrastructure.clients.ollama_client import OllamaClient
+from src.modules.model_router.infrastructure.routing_config import get_model_router  # [Paso 4b]
 from src.modules.language_tools.application.schemas.catalog_response import AccentsResponse, LanguageOut
 from src.modules.language_tools.application.schemas.detect_request import DetectRequest, DetectResponse
 from src.modules.language_tools.application.schemas.ipa_request import IpaRequest, IpaResponse
@@ -33,7 +34,6 @@ from src.modules.language_tools.infrastructure.translation_cache import Translat
 from src.modules.language_tools.domain.language_voices import ACCENT_VARIANT, DEFAULT_VARIANT, VOICES
 from src.modules.language_tools.infrastructure.clients.espeak_phonetizer import EspeakPhonetizer, get_phonetizer
 from src.modules.language_tools.infrastructure.clients.espeak_speech import EspeakSpeech, get_speech_synthesizer
-from src.shared.config.settings import get_settings
 from src.shared.domain.language_detect import detect_language
 from src.shared.dependencies.auth_deps import CurrentUserDep
 
@@ -56,7 +56,7 @@ _TRANSLATION_CACHE = TranslationCache()
 def get_translate_use_case() -> TranslateTextUseCase:
     # [Tarea 9]: frases y expresiones revisadas del RAG como referencias de traducción (adaptador compartido)
     references = partial(rag_references, theme="frases", purpose="traduccion")
-    return TranslateTextUseCase(OllamaClient(timeout=60.0), get_settings().ollama_model, _TRANSLATION_CACHE, references)  # [2026-10-20]: 60 s → carga en frío del modelo sin perder la traducción
+    return TranslateTextUseCase(OllamaClient(timeout=60.0), get_model_router(), _TRANSLATION_CACHE, references)  # [2026-10-20]: 60 s → carga en frío del modelo sin perder la traducción
 
 
 def get_ipa_use_case(phonetizer: PhonetizerDep) -> TranscribeIpaUseCase:

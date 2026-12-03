@@ -61,6 +61,8 @@ export class SyncSongLinesUseCase {
       );
       if (p.startS !== undefined || p.endS !== undefined)
         line.timingSource = timingSource;
+      // [Karaoke · 2026-11-22]: texto cambiado → las marcas por palabra ya no corresponden (el reproductor vuelve a estimar por letras)
+      if (p.text !== undefined) line.wordTiming = null;
       // [Corrección manual]: tocar IPA, traducción o texto marca la línea como revisada (el enriquecido automático ya no la pisa)
       if (reviewed !== undefined) line.reviewed = reviewed;
       else if (
@@ -103,6 +105,12 @@ export class SyncSongLinesUseCase {
       },
       token,
     );
+    // [Karaoke · 2026-11-22]: las marcas por palabra SÍ se guardan ya (son fracciones de la línea → valen con los tiempos que el docente acepte o ajuste)
+    const withWords = res.lines.filter((t) => t.words?.length && lines[t.index]);
+    if (withWords.length) {
+      for (const t of withWords) lines[t.index].wordTiming = t.words ?? null;
+      await this.lines.save(withWords.map((t) => lines[t.index]));
+    }
     return {
       lines: res.lines.map((t) => ({ ...t, id: lines[t.index].id })),
       proposed: true,

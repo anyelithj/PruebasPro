@@ -2,17 +2,19 @@ import { ChangeDetectionStrategy, Component, input } from '@angular/core';
 import type { Language } from '@aula/shared-schemas';
 import type { TableRow } from '../../domain/models/polyglot';
 import { PolyglotCellComponent } from './polyglot-cell.component';
+import { FlagComponent } from '@shared/ui/atoms/flag/flag.component'; // [2026-11-30]: bandera en vez del nombre del idioma
 // [PolyglotTableComponent · Presentacional · Sprint 10.7 · RF-129/RF-130]: tabla comparativa — columna imagen (emoji o imagen con licencia) y una columna por idioma en el orden elegido (por defecto inglés, alemán, francés, portugués, ruso, chino y español) | [Patrón]: Presentational Component | [Principio]: SRP + accesibilidad (caption, `scope`, encabezados con `lang`, región desplazable enfocable) | [Paradigma]: Declarativo
 // [Responsive]: en pantallas estrechas la página muestra PolyglotCards (esta tabla se oculta) · desplazamiento horizontal propio sin mover la página
 
 @Component({
   selector: 'aula-polyglot-table',
-  imports: [PolyglotCellComponent],
+  imports: [PolyglotCellComponent, FlagComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   host: { class: 'block' },
   template: `
     <div class="overflow-x-auto rounded-2xl border border-border" tabindex="0" role="region" [attr.aria-label]="caption()">
-      <table class="w-full min-w-[40rem] border-collapse text-left text-sm">
+      <!-- [2026-11-24 → 2026-11-25 · pedido del usuario «un poco más de ancho»]: mín. 16rem por idioma (min-w-64); la tabla se desplaza en horizontal si no caben -->
+      <table class="w-full border-collapse text-left text-sm">
         <caption class="sr-only">{{ caption() }}</caption>
         <thead class="bg-gradient-to-r from-violet-50 to-fuchsia-50 dark:from-violet-950/40 dark:to-fuchsia-950/30">
           <tr>
@@ -20,9 +22,9 @@ import { PolyglotCellComponent } from './polyglot-cell.component';
               {{ imageLabel() }}
             </th>
             @for (l of languages(); track l) {
-              <th scope="col" class="px-3 py-3 text-xs font-bold uppercase tracking-wide text-tone-brand" [attr.lang]="l">
+              <th scope="col" class="min-w-64 px-4 py-3 text-xs font-bold uppercase tracking-wide text-tone-brand" [attr.lang]="l">
                 <!-- [2026-11-14]: sin interruptor UK/US en la cabecera (a petición): el inglés usa el acento elegido en las preferencias -->
-                {{ names()[l] ?? l }}
+                <aula-flag [lang]="l" [name]="names()[l] ?? l" /> <!-- [2026-11-30]: bandera (nombre en aria-label/title) -->
               </th>
             }
           </tr>
@@ -46,7 +48,7 @@ import { PolyglotCellComponent } from './polyglot-cell.component';
                 }
               </th>
               @for (l of languages(); track l) {
-                <td class="px-3 py-3 align-top">
+                <td class="min-w-64 px-4 py-3 align-top">
                   <aula-polyglot-cell
                     [term]="r.terms[l] ?? null"
                     [language]="l"

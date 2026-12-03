@@ -25,7 +25,8 @@ it("pinta el tema pedido en una tabla semántica, sin iframe y con el hueco visi
   const row = screen.getByRole("row", { name: /lluvia/ });
   expect(within(row).getByText("rain").closest("[lang]")).toHaveAttribute("lang", "en");
   expect(within(row).getByText("Sin término")).toBeInTheDocument();
-  expect(screen.getByRole("columnheader", { name: "Concepto" })).toBeInTheDocument();
+  expect(screen.getByRole("columnheader", { name: "Imagen" })).toBeInTheDocument(); // [2026-11-27]: la columna muestra imagen o emoji
+  expect(screen.getByRole("rowheader", { name: /lluvia/ })).toHaveTextContent("🌧"); // Emoji real visible; el significado queda como nombre accesible
 });
 
 it("tema vacío → aviso para editar, no la tabla de otro tema", async () => {

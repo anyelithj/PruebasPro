@@ -117,7 +117,7 @@ def to_annex_record(req: CorrectorInput, out: CorrectorOutput) -> dict:
     return {
         "prompt": [
             {"role": "system", "content": CORRECTOR_PROMPT},
-            {"role": "user", "content": req.model_dump_json(exclude=None if req.referencias else {"referencias"})},
+            {"role": "user", "content": req.prompt_json()},
         ],
         "completion": [{"role": "assistant", "content": out.model_dump_json()}],
         "reference": {"text": req.texto, "language": req.idioma, "level": req.nivel, "corrected_text": out.frase_corregida},

@@ -89,7 +89,7 @@ apps/frontend-next/                                       # MVC + Clean Architec
 │   │   │   └── page.tsx                        # Landing: SSG + generateMetadata SEO + JSON-LD · ℹ definido en next_estructura.md; no existe en el código
 │   │   ├── (portal)/                           # Grupo rutas protegidas (requieren JWT)
 │   │   │   ├── actividades/
-│   │   │   │   └── page.tsx                    # entrada «Actividades» del menú → abre la SECCIÓN completa del remoto Angular (Práctica, Juegos, Música, Diálogos, Poligl…
+│   │   │   │   └── page.tsx                    # entrada «Actividades» del menú → abre la SECCIÓN completa del remoto Angular (Práctica, Juegos, Música, Diálogos, Poligl… · [LISTAR] [2026-11-25] sin ?tab → catálogo «Todos» (tint-card, filtros, 12 por página)
 │   │   │   ├── admin/
 │   │   │   │   ├── activities/         # Segmento de ruta (portal)/admin/activities — pestaña «Actividades» de Gestión (2026-10-19)
 │   │   │   │   │   ├── editar/
@@ -114,13 +114,29 @@ apps/frontend-next/                                       # MVC + Clean Architec
 │   │   │   │   │   │           └── page.tsx    # MISMA disposición que el detalle de un recurso (/admin/curriculum/[id]): «Volver», cabecera con estado, «Así lo verá el …
 │   │   │   │   │   ├── actions.ts              # eliminar una actividad de cualquier sección desde Gestión
 │   │   │   │   │   └── page.tsx        # [LISTAR] accesos para administrar práctica, música, diálogos, poliglota, gramática y juegos
+│   │   │   │   ├── notificaciones/              # [2026-11-23] Segmento (portal)/admin/notificaciones — pestaña «Notificaciones» de Gestión: LISTAR · VER · EDITAR · ELIMINAR avisos enviados (CREAR = Angular /notificaciones/enviar)
+│   │   │   │   │   ├── [id]/
+│   │   │   │   │   │   ├── editar/page.tsx     # [EDITAR] AnnouncementForm → PATCH /notifications/announcements/:id (todas las copias)
+│   │   │   │   │   │   └── page.tsx            # [VER DETALLE, ELIMINAR] DetailHeader + DetailGrid · destinatarios y % leído
+│   │   │   │   │   ├── actions.ts              # [EDITAR, ELIMINAR] saveAnnouncementAction (Zod) · deleteAnnouncementAction
+│   │   │   │   │   ├── AnnouncementForm.tsx    # [EDITAR] título · mensaje · enlace interno (useActionState)
+│   │   │   │   │   ├── NotificationTabs.tsx    # [2026-11-26] pestañas «Avisos manuales» · «Notificaciones automáticas»
+│   │   │   │   │   ├── automaticas/            # [2026-11-26] Gestión → Notificaciones automáticas (eventos del sistema)
+│   │   │   │   │   │   ├── [event]/page.tsx    # [EDITAR] DetailHeader + RuleForm
+│   │   │   │   │   │   ├── [event]/RuleForm.tsx # [EDITAR] título/mensaje con {variables}, correo, activo, vista previa (useActionState)
+│   │   │   │   │   │   ├── actions.ts          # [EDITAR, ELIMINAR] toggleRuleAction · saveRuleAction (Zod) · resetRuleAction
+│   │   │   │   │   │   └── page.tsx            # [LISTAR] KPIs · FilterPanel · tabla con RowActions (Activar/Desactivar · Editar · Restaurar)
+│   │   │   │   │   └── page.tsx                # [LISTAR] KPIs · FilterPanel · tabla con RowActions · Pagination (NestJS GET /notifications/announcements)
 │   │   │   │   ├── certificados/
 │   │   │   │   │   ├── [id]/
 │   │   │   │   │   │   └── page.tsx            # datos del alumno y del curso, SHA-256, estado, anclaje en Sepolia (Etherscan), código y auditoría
+│   │   │   │   │   │   └── editar/page.tsx     # [EDITAR] [2026-11-24] diseño 3.4 «borrador de registro»: alumno/curso editables + solo lectura + información del registro + trazabilidad + vista previa → reemitir
 │   │   │   │   │   ├── nuevo/
 │   │   │   │   │   │   └── page.tsx            # «Crear certificado» de Gestión → Certificados (mismo flujo que «Crear curso/recurso»: botón en la barra → página propia)
 │   │   │   │   │   ├── actions.ts              # restablecer intentos de examen (ADMIN, incidencia técnica) y plantilla del PDF
 │   │   │   │   │   ├── CertActionForm.tsx      # formulario genérico de Gestión → Certificados (emitir, reemitir, notas, revocar, solicitar revocación)
+│   │   │   │   │   ├── ShareCredentialButton.tsx # [VER DETALLE] [2026-11-25] diseño 34.1 «Compartir credencial pública» (Web Share API → copiar enlace)
+│   │   │   │   │   ├── CertificateParts.tsx    # [VER DETALLE] [2026-11-24] diseños 3.4/34.1: diploma en HTML (datos del PDF) · integridad (estado de firma, hash) · permisos del PDF · horas/ECTS · trazabilidad
 │   │   │   │   │   ├── CourseExamBanner.tsx    # Gestión → Exámenes con ?curso=<id> (tras crear/editar un curso) → revisar su examen final
 │   │   │   │   │   └── page.tsx                # certificados emitidos, alumnos al 100 % (cierre académico y nota) y examen final de cada curso
 │   │   │   │   ├── courses/                    # Segmento de ruta (portal)/admin/courses — LISTAR cursos de gestión (tabla con acciones por fila: editar, publicar, eliminar)
@@ -137,8 +153,8 @@ apps/frontend-next/                                       # MVC + Clean Architec
 │   │   │   │   │   └── page.tsx                # [LISTAR] LISTAR: tabla de cursos de gestión con acciones por fila (editar, publicar, eliminar)
 │   │   │   │   ├── curriculum/                 # Segmento de ruta (portal)/admin/curriculum — LISTAR recursos de gestión con filtros y acciones por fila (ver, editar, cambiar estado, eliminar)
 │   │   │   │   │   ├── [id]/                   # Segmento de ruta (portal)/admin/curriculum/[id] — VER DETALLE de un recurso (CurriculumItemForm mode="view": vista previa, revisiones y traza IA) + ELIMINAR
-│   │   │   │   │   │   ├── edit/               # Segmento de ruta (portal)/admin/curriculum/[id]/edit — EDITAR un recurso (CurriculumItemForm mode="edit", cargado con sus datos)
-│   │   │   │   │   │   │   └── page.tsx        # [EDITAR] EDITAR: carga el recurso por id en el servidor y monta CurriculumItemForm mode="edit"
+│   │   │   │   │   │   ├── editar/             # [2026-11-25] Segmento (portal)/admin/curriculum/[id]/editar — EDITAR un recurso (sale del detalle, que pasa a ser el BORRADOR)
+│   │   │   │   │   │   │   └── page.tsx        # [EDITAR] carga el recurso y monta CurriculumItemForm; al guardar vuelve al borrador
 │   │   │   │   │   │   └── page.tsx            # [VER DETALLE] VER DETALLE: carga el recurso por id (getCurriculumItem) y monta CurriculumItemForm mode="view" con vista previa, revisiones y traza IA; botón ELIMINAR (deleteResourceAction)
 │   │   │   │   │   ├── certifications/
 │   │   │   │   │   │   └── page.tsx            # catálogo de certificaciones (especificaciones públicas) + generador de práctica original
@@ -205,11 +221,14 @@ apps/frontend-next/                                       # MVC + Clean Architec
 │   │   │   │   │   └── page.tsx                # [VER DETALLE] VER DETALLE del perfil público de otro usuario (solo lectura)
 │   │   │   │   ├── edit/                       # Segmento de ruta (portal)/profile/edit — EDITAR el perfil propio (ProfileEditForm mode="edit" + AvatarCard)
 │   │   │   │   │   ├── actions.ts              # [CREAR, EDITAR] updateProfileAction · uploadAvatarAction (EDITAR) + revalidatePath
-│   │   │   │   │   ├── AvatarCard.tsx          # AvatarCard
+│   │   │   │   │   ├── AvatarCard.tsx          # AvatarCard · [EDITAR] [2026-11-25] guarda el avatar en la BD (saveAvatarAction → PATCH /profile/me/avatar) · HumanoidAvatar exportado (Dashboard del estudiante)
 │   │   │   │   │   ├── ChangePasswordForm.tsx  # tarjeta "Cambiar contraseña" (actual + nueva + repetir)
 │   │   │   │   │   ├── page.tsx                # [EDITAR] EDITAR: carga el perfil propio y monta ProfileEditForm mode="edit" + AvatarCard
 │   │   │   │   │   ├── ProfileEditForm.tsx     # [VER DETALLE, EDITAR] Formulario de perfil (DRY): mode="edit" desde profile/edit; mode="view" reutilizable en el perfil público; envía a updateProfileAction (actions.ts)
-│   │   │   │   │   └── TwoFactorCard.tsx       # tarjeta «Verificación en dos pasos» (código OTP al correo)
+│   │   │   │   │   ├── ProfileOverview.tsx     # [VER DETALLE] [2026-11-22 · diseño 1.1] chips, «Datos de mi perfil», «Información de la cuenta», actividad (cursos, nivel, certificados)
+│   │   │   │   │   ├── ExportProfileButton.tsx # [VER DETALLE] [2026-11-22] «Exportar datos del perfil» (JSON, Blob)
+│   │   │   │   │   ├── ProfilePicture.tsx      # [VER DETALLE] [2026-11-26] HumanoidAvatar (SVG) + ProfilePictureView (iniciales · avatar · foto) sin Server Actions
+│   │   │   │   │   └── TwoFactorCard.tsx       # tarjeta «Verificación en dos pasos» (código OTP al correo) · [2026-11-26] debajo de «Cambiar contraseña»
 │   │   │   │   ├── page.tsx                    # Perfil propio: SSR
 │   │   │   │   └── ProgressClient.tsx          # ProgressClient
 │   │   │   ├── quiz/                           # Segmento de ruta (portal)/quiz — LISTAR exámenes (tarjetas con filtros en la URL)
@@ -347,7 +366,7 @@ apps/frontend-next/                                       # MVC + Clean Architec
 │   │   │   │   └── extract-text/
 │   │   │   │       └── route.ts                # texto de un ARCHIVO (multipart: PDF, Word, texto, imagen con OCR) o de un ENLACE (JSON { url })
 │   │   │   ├── notifications/                  # Route Handlers (BFF) de /api/notifications
-│   │   │   │   └── route.ts                    # [CREAR, LISTAR] Route Handler /api/notifications: campana del topbar → NestJS /notifications/me
+│   │   │   │   └── route.ts                    # [LISTAR, EDITAR] Route Handler /api/notifications: campana del topbar → NestJS /notifications/me (GET) y me/read (PATCH) · marcar una, eliminar y POST del ADMIN pasan por [...path] [RF-152]
 │   │   │   └── quiz/                           # Route Handlers (BFF) de /api/quiz
 │   │   │       ├── [id]/                       # Route Handlers (BFF) de /api/quiz/[id]
 │   │   │       │   ├── session/                # Route Handlers (BFF) de /api/quiz/[id]/session
@@ -399,10 +418,12 @@ apps/frontend-next/                                       # MVC + Clean Architec
 │   │   │   ├── ActivityLangLevel.tsx           # paso «¿Para qué idioma y nivel?» de Gestión → Crear actividad
 │   │   │   ├── DeactivateUserButton.stories.tsx  # [Sprint 11.2] Storybook: DeactivateUserButton (default · deshabilitado · confirmación) con axe
 │   │   │   ├── DeactivateUserButton.tsx        # [ELIMINAR] DeactivateUserButton (Client/Presentational)
+│   │   │   ├── EditModal.tsx                   # [EDITAR] [2026-11-18] «Editar» de Gestión en ventana modal: iframe de la página de edición en modo incrustado (html[data-embed]); se cierra al salir de la ruta o con history.back (postMessage)
 │   │   │   ├── FilterPanel.tsx                 # panel de filtros ÚNICO de Gestión (Recursos, Actividades, Cursos, Certificados) y de las secciones del estudiante (Recur…
+│   │   │   ├── UserStatsCards.tsx                 # [LISTAR] [2026-11-19] 4 tarjetas de Gestión → Usuarios (total y por rol, GET /users/stats)
 │   │   │   ├── FilterSelect.tsx                # <select> de filtro con etiqueta visible para los formularios GET de Gestión (Recursos y Actividades)
 │   │   │   ├── RowActions.stories.tsx          # [Sprint 11.2] Storybook: RowActions (default · deshabilitado · confirmación) con axe
-│   │   │   └── RowActions.tsx                  # RowActions (Client/Presentational)
+│   │   │   └── RowActions.tsx                  # RowActions (Client/Presentational) · [2026-11-18] iconos por defecto + tooltip (Tip) + «Editar» en modal (EditModal)
 │   │   ├── ai/                                 # Molecules — dominio IA
 │   │   │   ├── AssistantChat.stories.tsx       # [Sprint 11.2] Storybook: AssistantChat (default · cargando · vacío · error) con axe
 │   │   │   ├── AssistantChat.tsx               # asc: chat tutor IA con SSE stream · ⚠ archivo vacío (marcador) · ⚠ DUPLICADO: el chat del tutor vive en Angular (features/assistant, módulo Assistant) → eliminar este marcador
@@ -454,7 +475,7 @@ apps/frontend-next/                                       # MVC + Clean Architec
 │   │   │   ├── CourseSyllabusEditor.tsx        # en pantalla «## » = TEMA (p. ej. «Inglés A2 · Elemental») y «### » = SUBTEMA («Pasado simple: was / were») · el formato …
 │   │   │   ├── CourseTimeline.tsx              # ruta del curso como línea de tiempo Nivel → Módulo → Unidad → Lección, con la SIGUIENTE lección destacada
 │   │   │   ├── FinalExamGate.tsx               # examen final al pie del temario — bloqueado hasta el 100 %;
-│   │   │   ├── LessonSyllabus.tsx              # «Temario del curso» en la página de la lección con el MISMO diseño que «Recursos» (sección con borde superior + <h2> + t…
+│   │   │   ├── LessonSyllabus.tsx              # «Temario del curso» en la página de la lección con el MISMO diseño que «Recursos» (sección con borde superior + <h2> + t… · [2026-11-18] ::highlight() en <style> propio (Lightning CSS avisaba en globals.css)
 │   │   │   ├── PdfReader.stories.tsx           # [Sprint 11.2] Storybook: PdfReader (default · gratuito/de pago · cargando · vacío) con axe
 │   │   │   ├── PdfReader.tsx                   # PdfReader (Client/Presentational)
 │   │   │   ├── ProgressBar.tsx                 # barra de progreso única de los cursos (etiqueta + % + detalle opcional)
@@ -475,21 +496,33 @@ apps/frontend-next/                                       # MVC + Clean Architec
 │   │   │   ├── DownloadMenu.tsx                # descarga TODO el contenido filtrado (un tema, un tipo…) en PDF, Word, Excel o CSV — antes solo había una plantilla CSV v…
 │   │   │   ├── EmojiPicker.stories.tsx         # [Sprint 11.2] Storybook: EmojiPicker (default · borrador/aprobado · con error · solo lectura) con axe
 │   │   │   ├── EmojiPicker.tsx                 # Next.js: Client Component → modal interactivo con búsqueda
+│   │   │   ├── ExercisePractice.tsx            # [2026-11-18] Client · ejercicio para RESOLVER: radios/casillas/texto + «Comprobar» (✓/✗ en texto) + solución y explicación + «Reintentar»
 │   │   │   ├── GenerationTrace.stories.tsx     # [Sprint 11.2] Storybook: GenerationTrace (default · borrador/aprobado · con error · solo lectura) con axe
 │   │   │   ├── GenerationTrace.tsx             # GenerationTrace (Client/Presentational)
 │   │   │   ├── ImportPanel.stories.tsx         # [Sprint 11.2] Storybook: ImportPanel (default · borrador/aprobado · con error · solo lectura) con axe
 │   │   │   ├── ImportPanel.tsx                 # [CREAR] Next.js: Client Component → lee archivos locales con APIs del navegador
 │   │   │   ├── MouthMedia.tsx                  # imagen o video de la BOCA en «Cómo se pronuncia» (fichas de pronunciación)
 │   │   │   ├── MouthMediaField.tsx             # subir una imagen o un video de la BOCA para «Cómo se pronuncia» (editor de fichas de pronunciación)
+│   │   │   ├── MoreExamplesButton.tsx          # [VER DETALLE] [2026-11-24] «+» en la tabla de la regla gramatical → modal (Radix Dialog) con todos los ejemplos de la modalidad + respuestas corta/larga
+│   │   │   ├── MoreTablesDialog.tsx            # [VER DETALLE] [2026-11-25] regla gramatical: a partir de la 7.ª tabla (7 tipos de oración) → modal (Radix Dialog) con las MISMAS tablas (children RSC)
+│   │   │   ├── VocabularyCard.tsx              # [2026-11-28] tarjeta de vocabulario común: Recursos › tema y Gestión › Ver detalle (pie con estado y acciones) [LISTAR | VER DETALLE]
 │   │   │   ├── PhonemeSheet.tsx                # ficha de un FONEMA (símbolo, palabra clave con audio UK/US, explicación, palabras, frases, cómo se escribe,
+│   │   │   │                                   # [2026-11-28] + recordSheet/findSheet: bloques de la ficha (definición, boca, alerta L1, grafías, pares, excepciones, IPA de frases) desde los REGISTROS de la BD [VER DETALLE]
+│   │   │   ├── PhonemeAudioPanel.tsx           # [VER DETALLE] [2026-11-22] audio de referencia del fonema: 2 palabras + interruptor UK/US (audio e IPA /e/ ↔ /ɛ/)
+│   │   │   ├── PhraseList.tsx                  # [LISTAR] [2026-11-22] Recursos → Frases: lista bajo el carrusel (nº · audio normal/lento · frase · IPA · traducción)
+│   │   │   ├── PronunciationLab.tsx            # [CREAR] [2026-11-22] laboratorio de grabación (MediaRecorder + Web Speech API) · scoreWords pura (precisión por palabra)
+│   │   │   ├── RuleFormula.tsx                 # [VER DETALLE] [2026-11-25] Cartilla: fórmula por colores de cada oración (FormulaCell) + «La regla en contexto» subrayada
+│   │   │   ├── IpaMarks.tsx                    # [VER DETALLE] [2026-11-24] resalta el fonema practicado dentro de la IPA (<mark>) · ficha del fonema y laboratorio
+│   │   │   ├── PronunciationItemsTable.tsx     # [LISTAR] [2026-11-24] fichas de pronunciación del docente como «Cuándo se usa»: tabla numerada (regla · palabras · frases) + acciones de Gestión
 │   │   │   ├── ResourceBackLink.tsx            # «Volver a vocabulario / regla gramatical / pronunciación…» según el TIPO del recurso abierto (antes siempre «Volver a re…
 │   │   │   ├── ResourcePreview.stories.tsx     # [Sprint 11.2] Storybook: ResourcePreview (default · borrador/aprobado · con error · solo lectura) con axe
-│   │   │   ├── ResourcePreview.tsx             # ResourcePreview (Client/Presentational)
+│   │   │   ├── ResourcePreview.tsx             # ResourcePreview (Client/Presentational) · [2026-11-18] prop hideAnswers: el estudiante RESUELVE el ejercicio (ExercisePractice) en vez de verlo resuelto
 │   │   │   ├── ReviewStatusActions.stories.tsx  # [Sprint 11.2] Storybook: ReviewStatusActions (default · borrador/aprobado · con error · solo lectura) con axe
 │   │   │   ├── ReviewStatusActions.tsx         # [EDITAR] ReviewStatusActions (Client/Presentational)
 │   │   │   ├── SearchSelect.stories.tsx        # [Sprint 11.2] Storybook: SearchSelect (default · borrador/aprobado · con error · solo lectura) con axe
 │   │   │   ├── SearchSelect.tsx                # [LISTAR] SearchSelect (Client/Presentational)
 │   │   │   ├── SpeakButton.stories.tsx         # [Sprint 11.2] Storybook: SpeakButton (default · borrador/aprobado · con error · solo lectura) con axe
+│   │   │   ├── CopyButton.tsx                  # [2026-11-23] Copiar la oración del corpus de gramática (diseño 12 «Acciones») · Client Component
 │   │   │   ├── SpeakButton.tsx                 # Next.js: Client Component → usa la Web Speech API del navegador
 │   │   │   └── TopicSelect.tsx                 # el campo «Tema» de «Crear recurso» extraído para reutilizarlo en «Crear actividad» (antes Actividades tenía un <input> l…
 │   │   ├── landing/
@@ -502,6 +535,7 @@ apps/frontend-next/                                       # MVC + Clean Architec
 │   │   │   ├── HowItWorks.stories.tsx          # [Sprint 11.2] Storybook: HowItWorks (default · tema claro y oscuro · móvil) con axe
 │   │   │   ├── HowItWorks.tsx                  # cómo funciona (3 pasos)
 │   │   │   ├── LanguagesGrid.stories.tsx       # [Sprint 11.2] Storybook: LanguagesGrid (default · tema claro y oscuro · móvil) con axe
+│   │   │   ├── CourseCarousel.tsx              # [LISTAR] [2026-11-19] carrusel (scroll-snap) de cursos publicados dentro de cada tarjeta de idioma de la landing
 │   │   │   ├── LanguagesGrid.tsx               # siete idiomas
 │   │   │   ├── LevelsMcer.stories.tsx          # [Sprint 11.2] Storybook: LevelsMcer (default · tema claro y oscuro · móvil) con axe
 │   │   │   ├── LevelsMcer.tsx                  # niveles A1–C2
@@ -512,7 +546,8 @@ apps/frontend-next/                                       # MVC + Clean Architec
 │   │   ├── language/
 │   │   │   ├── AccentPreference.stories.tsx    # [Sprint 11.2] Storybook: AccentPreference (default · UK/US · con y sin IPA) con axe
 │   │   │   ├── AccentPreference.tsx            # lee y escribe la cookie de acento UK/US compartida con Angular · host de un remoto Angular (transversal)
-│   │   │   ├── IpaChart.tsx                    # «Alfabeto fonético (IPA)» en Recursos › Pronunciación — temas en píldoras (anclas) + por fonema: símbolo, ejemplo con au…
+│   │   │   ├── IpaChart.tsx                    # «Alfabeto fonético (IPA)» en Recursos › Pronunciación — temas en píldoras (anclas) + por fonema: símbolo, ejemplo con au… · [2026-11-27] prop `language` (siete idiomas)
+│   │   │   ├── PhonemeCard.tsx                 # [VER DETALLE] [2026-11-27] Tarjeta de un sonido (/ʌ/ + Ejemplo · Sonido · Se escribe · Regla y uso) compartida por el alfabeto y los registros de Recursos › Pronunciación
 │   │   │   ├── IpaTextHost.tsx                 # monta <aula-ipa-text> con respaldo de texto plano si el remoto no responde · host de un remoto Angular (transversal)
 │   │   │   ├── PolyglotNavLink.stories.tsx     # [Sprint 11.2] Storybook: PolyglotNavLink (default · UK/US · con y sin IPA) con axe
 │   │   │   ├── PolyglotNavLink.tsx             # opción «Poliglota» en la sección de recursos, junto a los siete idiomas · host de un remoto Angular (transversal)
@@ -562,11 +597,12 @@ apps/frontend-next/                                       # MVC + Clean Architec
 │   │   │   ├── PortalToolbar.stories.tsx       # [Sprint 11.2] Storybook: PortalToolbar (default · sin datos · tema claro y oscuro) con axe
 │   │   │   ├── PortalToolbar.tsx               # PortalToolbar (Client/Presentational)
 │   │   │   ├── PortalTopbar.stories.tsx        # [Sprint 11.2] Storybook: PortalTopbar (default · sin datos · tema claro y oscuro) con axe
-│   │   │   ├── PortalTopbar.tsx                # PortalTopbar (Client/Presentational)
+│   │   │   ├── PortalTopbar.tsx                # PortalTopbar (Client/Presentational) · NotificationsMenu: contador, lista, SSE, «Marcar todas» y marcar UNA al pulsarla (optimista + keepalive) · solo enlaces internos [RF-152]
 │   │   │   ├── quiz-format.ts                  # Delegado al SSOT: etiqueta + banda MCER/CEFR
 │   │   │   ├── RecItem.stories.tsx             # [Sprint 11.2] Storybook: RecItem (default · sin datos · tema claro y oscuro) con axe
 │   │   │   ├── RecItem.tsx                     # RecItem
 │   │   │   ├── StatCard.stories.tsx            # [Sprint 11.2] Storybook: StatCard (default · sin datos · tema claro y oscuro) con axe
+│   │   │   ├── CampusActivity.tsx              # [VER DETALLE · 2026-11-23] Dashboard admin «Actividad del Campus» (diseño 2_dashboard): horas · exámenes · certificaciones por día (Client, Recharts)
 │   │   │   ├── StatCard.tsx                    # StatCard (Client/Presentational)
 │   │   │   ├── Tag.stories.tsx                 # [Sprint 11.2] Storybook: Tag (default · sin datos · tema claro y oscuro) con axe
 │   │   │   ├── Tag.tsx                         # Tag
@@ -586,9 +622,10 @@ apps/frontend-next/                                       # MVC + Clean Architec
 │   │   │   ├── QuizActions.stories.tsx         # [Sprint 11.2] Storybook: QuizActions (default · respondido · correcto/incorrecto · cargando) con axe
 │   │   │   ├── QuizActions.tsx                 # QuizActions: botones acciones quiz para docente/admin
 │   │   │   ├── QuizAdminTable.stories.tsx      # [Sprint 11.2] Storybook: QuizAdminTable (default · respondido · correcto/incorrecto · cargando) con axe
-│   │   │   ├── QuizAdminTable.tsx              # [LISTAR] QuizAdminTable (Client/Presentational)
+│   │   │   ├── QuizAdminTable.tsx              # [LISTAR] QuizAdminTable (Client/Presentational) · [2026-11-26] columna Tipo + pendingExams (exámenes de las tarjetas aún sin generar)
 │   │   │   ├── QuizCard.stories.tsx            # [Sprint 11.2] Storybook: QuizCard (default · respondido · correcto/incorrecto · cargando) con axe
 │   │   │   ├── QuizCard.tsx                    # qzc: tarjeta resumen con link semántico
+│   │   │   ├── ExamStatsCards.tsx              # [LISTAR] [2026-11-19] 4 tarjetas de Gestión → Exámenes con datos de GET /quiz/exams/stats
 │   │   │   ├── QuizFilter.stories.tsx          # [Sprint 11.2] Storybook: QuizFilter (default · respondido · correcto/incorrecto · cargando) con axe
 │   │   │   ├── QuizFilter.tsx                  # qzf: filtros en URL (URL State Pattern) · ⚠ archivo vacío (marcador)
 │   │   │   ├── QuizFilters.tsx                 # panel de filtros de Gestión → Exámenes, igual que Cursos, Recursos y Actividades (buscar · nivel · habilidad · estado + …
@@ -634,6 +671,7 @@ apps/frontend-next/                                       # MVC + Clean Architec
 │   │   │   ├── Markdown.tsx                    # render MÍNIMO y seguro del Markdown que generan la IA y la importación (títulos, viñetas, listas numeradas, párrafos y *…
 │   │   │   ├── Pagination.stories.tsx          # [Sprint 11.2] Storybook: Pagination (default · estados de carga, vacío y error) con axe
 │   │   │   ├── Pagination.tsx                  # pgn: aria-label + URL state · ⚠ archivo vacío (marcador)
+│   │   │   ├── RichTextField.tsx               # [CREAR] [2026-11-30] RTE (Markdown + vista previa con <Markdown>) · Notificaciones «Mensaje» y «Lectura que aplica la regla» · [CREAR | EDITAR]
 │   │   │   ├── PhoneLink.stories.tsx           # teléfono como enlace tel: o «—» si falta
 │   │   │   ├── PhoneLink.tsx                   # muestra el teléfono del usuario como enlace `tel:` (un toque llama desde el móvil) o «—» si no hay
 │   │   │   ├── RememberReturn.tsx              # un listado (pestaña + filtros + página) se anota como «lugar de regreso» → el «Volver a …» de sus formularios
@@ -680,7 +718,7 @@ apps/frontend-next/                                       # MVC + Clean Architec
 │   │       ├── toast.stories.tsx               # [Sprint 11.2] Storybook: toast (variantes, tamaños y estados) con axe
 │   │       ├── toast.tsx                       # tst: aria-live="assertive" notificaciones · ⚠ archivo vacío (marcador)
 │   │       ├── tooltip.stories.tsx             # [Sprint 11.2] Storybook: tooltip (variantes, tamaños y estados) con axe
-│   │       └── tooltip.tsx                     # ttp: aria-describedby + no solo color · ⚠ archivo vacío (marcador)
+│   │       └── tooltip.tsx                     # ttp: aria-describedby + no solo color · [2026-11-18] implementado: Tip (Radix Tooltip, hover + foco, Esc) para botones de solo icono de Gestión
 │   ├── config/                                 # Configuración
 │   │   ├── angular.ts                       # Remoto Angular: ANGULAR_PREFIXES (rewrites + rutas protegidas), base /ng y ANGULAR_URL
 │   │   ├── brand.ts                            # Marca (constantes TypeScript)
@@ -707,7 +745,7 @@ apps/frontend-next/                                       # MVC + Clean Architec
 │   │   └── useVocabulary.ts                    # diccionario al pulsar una palabra (IPA + traducción según la frase) y «Aprender / Aprendido» en React
 │   ├── lib/                                    # Utilidades — capa Infraestructura FE
 │   │   ├── bff/                                # Utilidades del BFF
-│   │   │   └── forward.ts                      # reenvío único hacia NestJS: cookie httpOnly → Bearer, cuerpo, multipart, Range/206 y SSE
+│   │   │   └── forward.ts                      # reenvío único hacia NestJS: cookie httpOnly → Bearer, cuerpo, multipart, Range/206 y SSE · notifications: GET/POST/PATCH/DELETE · users: GET (buscador de «Enviar aviso», NestJS exige ADMIN) [RF-152]
 │   │   ├── activities-api.ts                   # secciones de Actividades (práctica, juegos, música, diálogos, poliglota y gramática) — una SSOT para la página del estud…
 │   │   ├── activity-kinds.ts                   # «Crear actividad» de Gestión → Actividades — UNA tabla de estrategias por tipo (práctica, diálogo, gramática, poliglota)
 │   │   ├── ai-api.ts                           # llamadas server-side a NestJS /ai/* (que a su vez usa FastAPI)
@@ -726,6 +764,7 @@ apps/frontend-next/                                       # MVC + Clean Architec
 │   │   ├── extract-text-pdf.ts                 # pdf.js (build legacy de Node) + Tesseract.js + zlib → nunca se empaqueta para el navegador (lo importa lib/extract-text,…
 │   │   ├── extract-text.ts                     # usa safeFetch (node:*) y librerías de Node → nunca se empaqueta para el navegador
 │   │   ├── help-api.ts                         # [LISTAR, VER DETALLE] faqs públicas (solo lectura)
+│   │   ├── help-faq.ts                         # constantes y tipos de FAQ client-safe (sin next/headers); help-api los re-exporta
 │   │   ├── i18n-server.ts                      # i18n-server
 │   │   ├── jobs-api.ts                         # [LISTAR, VER DETALLE, EDITAR] listJobs() y getJob(id) hacia NestJS /admin/jobs (solo servidor); el BFF usa la ruta comodín app/api/[...path]
 │   │   ├── lang-detect.ts                      # detección LIGERA del idioma de un trozo de texto (sin red ni modelos) → la lectura en voz alta solo pronuncia el idioma …
@@ -737,13 +776,18 @@ apps/frontend-next/                                       # MVC + Clean Architec
 │   │   ├── pdf-text.ts                         # pdfText: extrae el texto de un PDF con pdf.js en un Web Worker (líneas separadas por \n, páginas por \n\n)
 │   │   ├── period.ts                           # Filtro de periodo compartido por dashboards y reportes (parsePeriod)
 │   │   ├── profile-api.ts                      # [LISTAR, VER DETALLE, EDITAR] profile-api
+│   │   ├── notification-rules-api.ts           # [LISTAR, VER DETALLE, EDITAR, ELIMINAR] [2026-11-26] /notifications/rules (solo servidor: usa next/headers)
+│   │   ├── notification-rules.ts               # [2026-11-26] tipos, CATEGORY_LABEL y renderPreview() puros → aptos para Client Components (RuleForm)
 │   │   ├── purchase-actions.ts                 # [CREAR] RPC tipado al backend
 │   │   ├── quiz-api.ts                         # [CREAR, LISTAR, VER DETALLE, EDITAR, ELIMINAR] Fachada HTTP de Quiz · ⚠ FRAGMENTACIÓN: también expone usuarios (listUsers, getUser, listStudents) y puntajes (getUserStats, getLeaderboard); separar en users-api.ts y score-api.ts
 │   │   ├── reading.ts                          # tipos y funciones PURAS de la sección Lectura en Next.js — géneros con etiqueta, longitudes, texto importado → párrafos …
+│   │   ├── reports-api.ts                      # [LISTAR] [2026-11-19] getDashboardOverview(days) hacia NestJS /reports/overview (solo servidor)
 │   │   ├── resource-import.ts                  # Importación de recursos: convierte filas de texto (de Excel, Word, PDF, OCR o .txt) en contenidos por tipo de recurso, listos para revisar en el formulario
+│   │   ├── emoji.ts                            # [2026-11-27] shownEmoji: solo emojis Unicode reales («:job:» o un emoji cortado → vacío) · espejo de Angular polyglot.ts
 │   │   ├── safe-fetch.ts                       # Solo servidor: usa módulos node:* (dns, http, net) → no puede empaquetarse para el navegador
 │   │   ├── safe-return.ts                      # destino de `?from=` tras iniciar sesión → solo rutas internas
 │   │   ├── seo.ts                              # Helpers generateMetadata + JSON-LD schemas
+│   │   ├── phoneme-sound.ts                    # [VER DETALLE] [2026-11-24] IPA inglés → mnemónico espeak-ng `[[E]]` → sonido AISLADO del fonema en el panel de audio
 │   │   ├── slug.ts                             # Slug determinista: espejo exacto de apps/backend/src/modules/curriculum/domain/slug.ts (vista previa en UI; el backend es la autoridad)
 │   │   ├── speech.ts                           # Speech: pronunciación con la voz del navegador (Web Speech API, sin servidor ni red)
 │   │   ├── stream-proxy.ts                     # [VER DETALLE] streaming BFF ↔ NestJS (Range/206, SSE) · redirect manual: la 302 a la URL firmada de S3/R2 llega al navegador (Sprint 6.7)
@@ -751,6 +795,11 @@ apps/frontend-next/                                       # MVC + Clean Architec
 │   │   ├── syllabus.ts                         # el TEMARIO de un curso = lista de subtemas («## Título» + explicación en Markdown) guardada en `course.content`
 │   │   ├── text-highlight.ts                   # localiza en el DOM ya pintado (Markdown) la frase que suena y su palabra
 │   │   ├── token-refresh.ts                    # UNA sola renovación por refresh token, aunque lleguen varias peticiones a la vez
+│   │   ├── rule-items.ts                       # [2026-11-25] ruleItems(text): regla/uso de la BD → ítems de lista (fonema y regla gramatical) · test en __tests__/unit/lib
+│   │   ├── sentence-parts.ts                   # [2026-11-25] sentenceParts/formulaPieces: funciones de la oración (sujeto, auxiliar, not, verbo…) con los colores de la Cartilla · test en __tests__/unit/lib
+│   │   ├── level-tint.ts                       # [2026-11-18] levelTint(level): --lvl/--lvl-deep del nivel MCER (@aula/ui-tokens/cefr-colors) para la tarjeta tint-card
+│   │   ├── rich-format.ts                      # [CREAR] [2026-11-30] applyRichFormat (negrita/título/listas sobre la selección) + plainText (vista de una línea)
+│   │   ├── notification-categories.ts          # [2026-11-22 · diseños 58/43] icono y tono por categoría de aviso + relativeTime (Intl.RelativeTimeFormat)
 │   │   ├── utils.ts                            # cn() + formatters + helpers generales
 │   │   ├── validations.ts                      # Zod schemas: login, register, quiz, profile
 │   │   └── youtube.ts                          # enlace de YouTube (watch, youtu.be, shorts, embed) → URL de inserción privada (youtube-nocookie) | null si no es YouTube
@@ -799,11 +848,11 @@ apps/frontend-next/                                       # MVC + Clean Architec
 │   │   └── session-expiry.spec.ts              # Token expirado → redirect login → retorno a ruta
 │   ├── integration/                            # INTEGRACIÓN — Jest + MSW 2.x
 │   │   ├── AssistantChat.test.tsx              # MSW SSE mock → mensajes en tiempo real · ⚠ DUPLICADO: el chat del tutor vive en Angular (features/assistant, módulo Assistant) → eliminar este marcador
-│   │   ├── AuthFlow.test.tsx                   # Login → token en Redux → request con Authorization
-│   │   ├── FeedbackPanel.test.tsx              # RTK Query aiApi → FeedbackPanel renderiza datos IA
-│   │   ├── Leaderboard.test.tsx                # Fetch ranking MSW → tabla ordenada correctamente
-│   │   ├── QuizPage.test.tsx                   # Fetch preguntas MSW → render QuizGrid → click quiz
-│   │   ├── QuizPlay.test.tsx                   # Responder preguntas → score → pantalla resultados
+│   │   ├── AuthFlow.test.tsx                   # [2026-11-27] useAuth → POST /api/auth/login → usuario en Redux + dashboard; credenciales malas → error
+│   │   ├── FeedbackPanel.test.tsx              # [2026-11-27] solo respuestas incorrectas con feedback IA o respaldo; sin errores → felicitación
+│   │   ├── Leaderboard.test.tsx                # [2026-11-27] RSC: ranking en orden para docente; estudiante → 404
+│   │   ├── QuizPage.test.tsx                   # [2026-11-27] QuizGrid: una tarjeta por quiz con enlace /quiz/:id/play; vacío → aviso
+│   │   ├── QuizPlay.test.tsx                   # [2026-11-27] Redux + useQuiz: responder → «Correcto» → resultados
 │   │   └── UserAdminSection.test.tsx           # Sección de usuarios con MSW
 │   ├── performance/                            # RENDIMIENTO — Lighthouse CI + Playwright
 │   │   ├── bundle.analysis.ts                  # @next/bundle-analyzer: JS principal <200KB gz
@@ -817,9 +866,11 @@ apps/frontend-next/                                       # MVC + Clean Architec
 │   │   │   └── molecules.a11y.test.tsx         # jest-axe: QuizCard, QuestionCard, LoginForm
 │   │   ├── components/
 │   │   │   ├── activities/
+│   │   │   │   ├── DraftEditor.pairs.test.tsx  # [2026-11-27] Poliglota: «Tipo» como radios, idiomas en parejas, imagen al lado · [2026-11-27] «Vocabulario» y «Regenerar con IA» por fila
 │   │   │   │   └── ActivityPreview.polyglot.test.tsx  # la vista previa pinta el tema de la actividad en una tabla propia, sin el <iframe> de la pantalla completa
 │   │   │   ├── admin/
 │   │   │   │   ├── ActivitiesNoModal.test.tsx  # confirmación de borrado EN la fila (RowActions confirm="inline") y editor de filas del borrador (DraftEditor)
+│   │   │   │   ├── RowActionsIcons.test.tsx    # [2026-11-18] iconos con nombre accesible, tooltip al enfocar, «Editar» en modal (cierre por postMessage, origen validado)
 │   │   │   │   ├── LanguageChecks.test.tsx     # multiselect desplegable de idiomas de Poliglota (estilo Mendix) — abrir, marcar, quitar con ×,
 │   │   │   │   ├── NewUserPage.test.tsx        # [CREAR] CREAR: monta UserForm mode="create"
 │   │   │   │   └── UserForm.test.tsx           # UserForm en modos create, edit y view
@@ -834,13 +885,16 @@ apps/frontend-next/                                       # MVC + Clean Architec
 │   │   │   │   ├── pdf-furniture.test.ts       # pies y encabezados de página fuera del lector en voz alta; el texto del cuerpo se queda
 │   │   │   │   └── PdfReader.text.test.ts      # lector del temario — Markdown → frases limpias por párrafo; y la mezcla de idiomas que bloquea «Traducir»
 │   │   │   ├── curriculum/
-│   │   │   │   └── MouthMedia.test.tsx         # «Cómo se pronuncia» con imagen o video de la boca — vista (img/video según la clave), subida al BFF,
+│   │   │   │   ├── MouthMedia.test.tsx         # «Cómo se pronuncia» con imagen o video de la boca — vista (img/video según la clave), subida al BFF,
+│   │   │   │   └── ResourcePreviewExercise.test.tsx # [2026-11-18] ejercicio para resolver con hideAnswers (radios / texto + «Comprobar» ✓/✗); Gestión ve la clave marcada
 │   │   │   ├── language/
 │   │   │   │   ├── ResourceVocabularyField.test.tsx  # «Usar» traducción e IPA UK/US, IA caída y respaldo de <IpaTextHost>
+│   │   │   │   ├── IpaChart.test.tsx           # [2026-11-27] alfabeto IPA por idioma: francés con el MISMO diseño de tarjetas que inglés y enlace a /resources/fonema
 │   │   │   │   ├── TopicTitle.test.tsx         # una sola petición por tema+idioma aunque React StrictMode monte dos veces, caché negativa corta tras un fallo
 │   │   │   │   └── WordLookupHost.test.tsx     # <aula-word-lookup> solo si el remoto está registrado (respaldo de texto plano) y enlace «Poliglota» en Recursos
 │   │   │   ├── portal/
-│   │   │   │   └── AnalyticsFilters.test.tsx   # Filtro de periodo de dashboards
+│   │   │   │   ├── AnalyticsFilters.test.tsx   # Filtro de periodo de dashboards
+│   │   │   │   └── NotificationsMenu.test.tsx  # [RF-152] campana: contador inicial, lista, marcar una al pulsarla (PATCH /api/notifications/:id/read) y «Marcar todas»
 │   │   │   ├── quiz/
 │   │   │   │   ├── AnswerOption.test.tsx       # Estado correcto/incorrecto con feedback visual
 │   │   │   │   ├── QuestionCard.test.tsx       # Renderiza 4 opciones, resalta respuesta seleccionada
@@ -872,6 +926,8 @@ apps/frontend-next/                                       # MVC + Clean Architec
 │   │   │   ├── course-progress.test.ts         # % real del curso (espejo de NestJS recompute) y trozos por idioma de la lectura en voz alta
 │   │   │   ├── draft-in-batches.test.ts        # la cantidad pedida a la IA por tandas (Práctica daba 504 con 10 de golpe; el mazo devolvía 14 de 16)
 │   │   │   ├── extract-text-pdf.test.ts        # imagen decodificada por pdf.js → PNG en grises para el OCR de PDF escaneados
+│   │   │   ├── emoji.test.ts                   # [2026-11-27] shownEmoji: emoji real (también compuesto) sí; «:job:», texto o emoji cortado no
+│   │   │   ├── recordSheet.test.ts             # [2026-11-28] ficha del fonema armada con los registros de la BD (sin inventar datos) — en components/curriculum
 │   │   │   ├── forward.test.ts                 # Lista blanca del BFF comodín (incl. games, practice, vocabulary, speech, music y dialogues), SSE, 206 del audio y 413 si supera 10 MB (20 MB en música)
 │   │   │   ├── languages.test.ts               # SSOT de idiomas
 │   │   │   ├── map-limit.test.ts               # paralelismo acotado con orden estable (guardado de recursos y conceptos)

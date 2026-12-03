@@ -2,7 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, inject, input, signal } f
 import { SpeechSynthesisService } from '@core/audio/speech-synthesis.service';
 import { I18nService } from '@core/i18n/i18n.service';
 import { GamesFacade } from '../../application/games.facade';
-import { shuffle, type GameSession } from '../../domain/models/games';
+import { bingoSize, shuffle, type GameSession } from '../../domain/models/games';
 import { AudioPlayerComponent } from '../components/audio-player.component';
 import { BingoBoardComponent } from '../components/bingo-board.component';
 import { GameShellComponent } from '../components/game-shell.component';
@@ -65,14 +65,18 @@ export default class BingoPage {
   readonly lang = input<string>();
   readonly level = input<string>();
   readonly d = input<string>();
-  protected readonly items = computed(() => this.games.session()?.content.vocabulary ?? []);
+  // [2026-11-27]: tablero cuadrado (n×n) → se recorta al mayor cuadrado; el prefijo conserva los índices que valida NestJS
+  protected readonly items = computed(() => {
+    const v = this.games.session()?.content.vocabulary ?? [];
+    return v.slice(0, bingoSize(v.length));
+  });
   protected readonly marked = signal<number[]>([]);
   protected readonly feedback = signal<{ ok: boolean; word: string } | null>(null);
   private queue: number[] = []; // Orden en que se «cantan» las palabras
   protected readonly current = signal<number | null>(null);
 
   protected begin(s: GameSession): void {
-    this.queue = shuffle(s.content.vocabulary.map((_, i) => i));
+    this.queue = shuffle(s.content.vocabulary.slice(0, bingoSize(s.content.vocabulary.length)).map((_, i) => i));
     this.marked.set([]);
     this.feedback.set(null);
     this.call();

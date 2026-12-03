@@ -61,11 +61,20 @@ export class ManageCertificatesUseCase {
     );
   }
 
+  // [template · 2026-11-24]: institución, firmante y texto legal de la plantilla del PDF (sin tabla → null: el diploma usa los valores por defecto del PDF)
+  private async template(): Promise<{ institution: string | null; signerName: string | null; signerTitle: string | null; legalText: string | null } | null> {
+    const rows: Array<{ institution: string | null; signerName: string | null; signerTitle: string | null; legalText: string | null }> = await this.certificates
+      .query(`SELECT institution, signer_name AS "signerName", signer_title AS "signerTitle", legal_text AS "legalText" FROM certificate_template WHERE id = 1`)
+      .catch(() => []);
+    return rows[0] ?? null;
+  }
+
   // [detail]: todo lo del certificado + alumno, docente, avance y enlace al explorador (Etherscan) · el email del alumno solo al ADMIN
   async detail(actor: CertActor, id: string) {
     const rows: Array<Record<string, unknown>> = await this.certificates.query(
       `SELECT c.*, u.email AS "studentEmail", k.created_by AS "teacherId", k.title AS "currentCourseTitle",
-              NULLIF(TRIM(CONCAT(t.first_name, ' ', t.last_name)), '') AS "teacherName", e.progress
+              NULLIF(TRIM(CONCAT(t.first_name, ' ', t.last_name)), '') AS "teacherName", e.progress,
+              k.duration_hours AS "durationHours"
        FROM certificates c
        JOIN users u ON u.id = c.user_id
        LEFT JOIN courses k ON k.id = c.course_id
@@ -93,6 +102,11 @@ export class ManageCertificatesUseCase {
       progress: r.progress ?? null,
       teacherName: r.teacherName ?? null,
       pdfSha256: r.pdf_sha256,
+      // [2026-11-24 · diseño 3.4 / 34.1]: datos que el diploma en HTML necesita (los MISMOS del PDF) + horas del curso (0 = no declaradas)
+      kind: r.course_id ? 'course' : 'level',
+      verifyUrl: (r.verify_url as string | null) ?? null,
+      durationHours: Number(r.durationHours ?? 0),
+      template: await this.template(),
       sizeBytes: r.size_bytes,
       anchorTxHash: tx,
       explorerUrl: tx ? `${ETHERSCAN}/tx/${tx}` : null,

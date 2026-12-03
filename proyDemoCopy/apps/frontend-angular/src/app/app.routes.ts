@@ -16,6 +16,11 @@ export const routes: Routes = [
     path: 'estudio',
     loadChildren: () => import('@features/feedback/feedback.routes').then((m) => m.FEEDBACK_ROUTES),
   },
+  // [2026-11-22]: evaluación por destrezas (escala EAD · Writing con rúbrica MCER del LLM propio · revisión docente)
+  {
+    path: 'evaluacion',
+    loadChildren: () => import('@features/assessment/assessment.routes').then((m) => m.ASSESSMENT_ROUTES),
+  },
   {
     path: 'notificaciones',
     loadChildren: () =>

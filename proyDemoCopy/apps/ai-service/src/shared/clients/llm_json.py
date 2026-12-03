@@ -10,8 +10,23 @@ import logging
 from typing import Any
 
 from src.modules.feedback.domain.interfaces.llm_client import LLMClient
+from src.shared.domain.fallback import FallbackReason, RejectedOutput
 
 logger = logging.getLogger("ai-service.llm-json")
+
+
+async def generate_json_strict(
+    llm: LLMClient, prompt: str, *, system: str, model: str, max_tokens: int = 300, temperature: float = 0.2
+) -> dict[str, Any]:
+    """[Paso 4b]: objeto JSON de UN modelo de la ruta; lanza en vez de devolver None → run_chain clasifica el motivo.
+
+    ModelInferenceError (Ollama) · json.JSONDecodeError (json_invalido) · RejectedOutput(validacion) si no es un objeto.
+    """
+    raw = await llm.generate(prompt, system=system, max_tokens=max_tokens, temperature=temperature, json_mode=True, strict=True, model=model)
+    data = json.loads(raw)
+    if not isinstance(data, dict):  # El contrato es un objeto, no una lista ni un escalar
+        raise RejectedOutput(FallbackReason.VALIDACION, "la salida JSON no es un objeto")
+    return data
 
 
 async def generate_json(

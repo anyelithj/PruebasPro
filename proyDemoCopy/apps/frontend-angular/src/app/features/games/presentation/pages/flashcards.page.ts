@@ -55,6 +55,11 @@ import { FlashcardComponent } from '../components/flashcard.component';
             [revealLabel]="tx.reveal"
             [howWellLabel]="tx.howWell"
             [qualityLabels]="tx.quality"
+            [answerLabel]="tx.answerSayOrType"
+            [checkLabel]="tx.check"
+            [correctLabel]="tx.correct"
+            [wrongLabel]="tx.wrong"
+            [recLabels]="recLabels()"
             (graded)="deckIndex.set(deckIndex() + 1)"
           />
         } @else {
@@ -88,6 +93,11 @@ import { FlashcardComponent } from '../components/flashcard.component';
             [revealLabel]="tx.reveal"
             [howWellLabel]="tx.howWell"
             [qualityLabels]="tx.quality"
+            [answerLabel]="tx.answerSayOrType"
+            [checkLabel]="tx.check"
+            [correctLabel]="tx.correct"
+            [wrongLabel]="tx.wrong"
+            [recLabels]="recLabels()"
             (graded)="games.review(card, $event)"
           />
         }
@@ -118,6 +128,11 @@ export default class FlashcardsPage {
   protected readonly i18n = inject(I18nService);
   protected readonly games = inject(GamesFacade);
   protected readonly filled = signal<number | null>(null);
+  // [recLabels · 2026-11-27]: textos del micrófono para responder hablando
+  protected readonly recLabels = computed(() => {
+    const t = this.i18n.t().games;
+    return { start: t.record, stop: t.stop, recording: t.recording, ready: t.recorded, denied: t.micDenied };
+  });
   protected readonly current = computed(() => this.games.due.data()?.[0] ?? null); // Siempre la primera vencida
 
   // [Juegos del docente · 2026-11-11]: antes ?mazo= se ignoraba aquí (solo SM-2) → ahora se elige y se repasa en el cliente (sin agenda SM-2)

@@ -7,6 +7,10 @@ import {
 // [Especificación del contenido]: un esquema por tipo de recurso para que el JSONB sea estructurado y reutilizable, no texto libre | [Patrón]: Specification + Schema Registry | [Principio]: OCP + SRP | [Paradigma]: Declarativo
 // [Tecnología]: Zod (librería de validación pura, sin E/S ni framework) → el dominio sigue independiente de NestJS/TypeORM
 
+// [EXERCISE_TYPES · 2026-11-26]: tipos de pregunta del ejercicio (SSOT para el esquema, el DTO y el prompt de la IA) | `as const` (TS): tupla literal
+export const EXERCISE_TYPES = ['multiple_choice', 'true_false', 'fill_blank', 'open_answer'] as const;
+export type ExerciseType = (typeof EXERCISE_TYPES)[number];
+
 // `const` + funciones auxiliares: bloques reutilizables entre esquemas | [Principio]: DRY
 // [sanitize · 2026-10-27]: quita lo que PostgreSQL rechaza en JSONB/text → antes un recurso importado de PDF/OCR con «\u0000» (o un emoji cortado
 // a la mitad por `.slice`, que deja un surrogate suelto) fallaba con 500 «Internal server error» al guardar | [Principio]: Fail Safe (se limpia, no se rechaza)
@@ -49,11 +53,66 @@ const exampleSchema = z.object({
   romanization: optionalText(500), // Pinyin con tonos (zh) o transliteración (ru), opcional
 });
 
+// [Bloques de la ficha de gramática · 2026-11-20]: piezas del diseño docs/12_actividades_ficha_de_gramática | [Principio]: DRY (optionalText) + OCP (campos opcionales: el contenido antiguo sigue siendo válido)
+const grammarExampleSchema = exampleSchema.extend({
+  ipa: optionalText(500), // IPA ya conocida → la vista no la recalcula
+  mode: z
+    // [2026-11-25 · pedido del usuario]: + respuestas corta/larga positiva/negativa como FILAS de la tabla (cada una con su traducción)
+    .enum(['affirmative', 'negative', 'interrogative', 'short_yes', 'short_no', 'long_yes', 'long_no', 'modal', 'inversion'])
+    .optional(), // Modalidad (tipo de oración) de la fila del corpus
+  note: optionalText(200), // Foco léxico, reducción o matiz
+  // [2026-11-24 · Cartilla «Respuesta: fórmula»]: en las interrogativas, respuesta corta (Yes, he does.) y larga (Yes, he plays soccer.) | opcionales → lo antiguo sigue válido
+  shortAnswer: optionalText(200),
+  longAnswer: optionalText(300),
+  // [2026-11-25 · «N elementos = N tablas»]: número de la tabla (grupo) → afirmativa, negativa y pregunta de la MISMA situación van juntas | `z.number().int()` (Zod) · opcional: lo antiguo sigue válido
+  set: z.number().int().min(1).max(20).optional(), // 2026-11-25: cada tabla = 7 filas (mismo contexto)
+});
+const formulaPartSchema = z.object({
+  label: optionalText(80), // «Prótasis (condición pasada no real)»
+  tense: optionalText(60), // «Past Perfect»
+  pattern: optionalText(300), // «IF + [ Subject + had (not) + V3 ]»
+  noteEs: optionalText(300), // Qué expresa
+});
+const grammarFormSchema = z.object({
+  pattern: optionalText(300), // Plantilla de la estructura
+  descriptionEs: optionalText(500), // Para qué sirve
+  example: optionalText(500), // Frase modelo
+  reality: optionalText(300), // Realidad actual / intención pragmática
+});
+const grammarItemSchema = z.object({
+  type: optionalText(80), // «Cloze / Fill-in-the-blank»
+  difficulty: optionalText(20), // «C1.1»
+  prompt: text(500), // Enunciado (hueco o segmentos marcados)
+  distractors: z.array(text(200)).max(4).default([]),
+  answer: optionalText(300), // Clave
+});
+
 // [Palabra de una ficha de fonema · 2026-10-24]: palabra en el idioma + IPA (opcional: la vista la calcula si falta) + traducción opcional
 const pronunciationWordSchema = z.object({
   text: text(120),
   ipa: optionalText(120),
   translationEs: optionalText(300),
+});
+
+// [Ficha completa del fonema · 2026-11-28]: piezas de /resources/fonema guardadas en la BD (antes solo en la config estática del inglés)
+const pronunciationPartsSchema = z.object({
+  mouth: optionalText(300), // Boca (apertura de la mandíbula)
+  tongue: optionalText(300), // Lengua
+  lips: optionalText(300), // Labios
+  voicing: optionalText(300), // Cuerdas vocales
+  airflow: optionalText(300), // Salida del aire
+  duration: optionalText(300), // Duración
+});
+const pronunciationSpellingSchema = z.object({
+  grapheme: text(40), // Grafía que produce el sonido («ão», «-am átono»)
+  example: optionalText(120), // Palabra de ejemplo con esa grafía
+  ipa: optionalText(120), // IPA de la palabra de ejemplo
+});
+const minimalPairSchema = z.object({ a: text(80), aIpa: optionalText(120), b: text(80), bIpa: optionalText(120) }); // «pão ≠ pau»
+const pronunciationExceptionSchema = z.object({
+  text: text(120), // Palabra con la grafía pero OTRO sonido
+  ipa: optionalText(120),
+  sound: optionalText(20), // Sonido que tiene en realidad (sin barras)
 });
 
 // [Registro tipo → esquema]: `Record<Enum, ZodType>` obliga (en compilación) a definir un esquema para CADA tipo | [Patrón]: Registry
@@ -62,7 +121,44 @@ export const CURRICULUM_CONTENT_SCHEMAS = {
     title: text(160), // Nombre de la regla (p. ej. "Present perfect")
     explanationEs: text(4000), // Explicación en español
     structure: optionalText(300), // Fórmula (p. ej. "have/has + participio")
-    examples: z.array(exampleSchema).max(20).default([]), // `.default([])` (Zod): array vacío si no llega
+    // [2026-11-20]: ejemplos de la ficha completa → + IPA, modalidad (afirmativa, negativa…) y nota (antes la IPA se perdía: `z.object` descarta claves desconocidas)
+    // [2026-11-25]: máx. 80 → hasta 11 tablas de 7 tipos de oración (afirmativa · negativa · interrogativa · 4 respuestas)
+    examples: z.array(grammarExampleSchema).max(80).default([]), // `.default([])` (Zod): array vacío si no llega
+    // [2026-11-25 · pedido del usuario «¿Qué es? · Cómo se usa · Cuándo se aplica» + «un texto aplicando la regla»]: bloques OPCIONALES (lo antiguo sigue válido)
+    whatIsEs: optionalText(1500), // Qué es la regla
+    howToUseEs: optionalText(1500), // Cómo se forma y se usa
+    whenToUseEs: optionalText(1500), // Cuándo se aplica
+    reading: z
+      .object({
+        title: optionalText(160), // Título del texto
+        text: optionalText(3000), // Texto en el idioma que aplica la regla varias veces (opcional: un título suelto no rechaza el guardado)
+        translationEs: optionalText(3000), // Traducción al español
+      })
+      .optional(),
+    // [Ficha de gramática completa · 2026-11-20 · diseño docs/12]: bloques OPCIONALES (todo texto opcional → un bloque a medio llenar no rechaza el guardado; la vista solo pinta lo que tiene datos)
+    descriptor: optionalText(80), // «Descriptor oficial #108.4»
+    interference: z
+      .object({
+        incorrect: optionalText(300), // Frase errónea por calco del español
+        correct: optionalText(300), // Forma correcta
+        explanationEs: optionalText(1000), // Por qué ocurre
+        mnemonic: optionalText(200), // Regla nemotécnica
+      })
+      .optional(),
+    formula: z
+      .object({
+        pattern: optionalText(200), // «Past Action [V3] ➔ Present Consequence [V1]»
+        parts: z.array(formulaPartSchema).max(3).default([]), // Prótasis / apódosis
+      })
+      .optional(),
+    forms: z
+      .object({
+        affirmative: grammarFormSchema.optional(),
+        negative: grammarFormSchema.optional(),
+        interrogative: grammarFormSchema.optional(),
+      })
+      .optional(),
+    items: z.array(grammarItemSchema).max(6).optional(), // Reactivos LMS (cloze, detección de error…)
     ...visual,
   }),
   [CurriculumItemKind.VOCABULARY]: z.object({
@@ -91,7 +187,15 @@ export const CURRICULUM_CONTENT_SCHEMAS = {
     romanization: optionalText(200),
     audioRef: optionalText(300), // Referencia a audio en caché (clave), nunca audio embebido
     ruleEs: optionalText(1000), // [2026-10-23]: regla fonética en español (p. ej. «la -ed suena /t/ tras sonido sordo») = CUÁNDO se usa el sonido
-    examples: z.array(exampleSchema).max(10).default([]), // [2026-10-23]: frases que aplican la regla (con su IPA en la vista)
+    examples: z.array(exampleSchema.extend({ ipa: optionalText(500) })).max(10).default([]), // [2026-10-23]: frases que aplican la regla | [2026-11-28]: + IPA (frase objetivo y «Frases donde se oye»)
+    // [Ficha completa del fonema · 2026-11-28 · pedido del usuario «debe tener SIEMPRE los campos de /resources/fonema?language=en&p=ɒ»]: bloques que antes solo
+    //   tenía el inglés (config estática) → ahora viven en la BD para todos los idiomas | opcionales → el contenido antiguo sigue siendo válido (OCP)
+    mouthEs: optionalText(1000), // «Definición canónica (ortofonía comparada)»
+    articulationParts: pronunciationPartsSchema.optional(), // Boca · lengua · labios · cuerdas vocales · salida del aire · duración
+    mistakesEs: z.array(text(300)).max(6).default([]), // «Alerta pedagógica para hispanohablantes (filtro fonológico L1)»
+    spellings: z.array(pronunciationSpellingSchema).max(8).default([]), // «Cómo se escribe» y «Reglas de distribución»
+    pairs: z.array(minimalPairSchema).max(8).default([]), // «Matriz de contrastes» (pares mínimos)
+    exceptions: z.array(pronunciationExceptionSchema).max(8).default([]), // «Excepciones: cuándo no se aplica»
     // [Ficha de fonema · 2026-10-24]: para un sonido como /ɒ/ → símbolo, cómo se articula y palabras de ejemplo (cada una con audio en la vista)
     phoneme: optionalText(20), // Símbolo IPA sin barras (p. ej. "ɒ")
     articulationEs: optionalText(1000), // CÓMO se pronuncia: labios, lengua y mandíbula comparados con el español
@@ -116,12 +220,7 @@ export const CURRICULUM_CONTENT_SCHEMAS = {
   [CurriculumItemKind.EXERCISE]: z
     .object({
       prompt: text(2000), // Enunciado
-      type: z.enum([
-        'multiple_choice',
-        'true_false',
-        'fill_blank',
-        'open_answer',
-      ]), // `z.enum` (Zod): literal cerrado
+      type: z.enum(EXERCISE_TYPES), // `z.enum` (Zod): literal cerrado
       options: z.array(text(300)).max(8).optional(), // Opciones (solo multiple_choice)
       answerKey: z.array(text(500)).min(1).max(10), // Respuestas aceptadas → corrección determinista SIN LLM
       explanationEs: optionalText(2000),
